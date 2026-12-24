@@ -45,6 +45,23 @@ final class RouteImportTests: XCTestCase {
         XCTAssertEqual(route?.last?.latitude ?? 0, 37.01, accuracy: 0.000001)
     }
 
+    func testAnalyzerCountsInitialDescents() throws {
+        let gpx = """
+        <gpx><trk><name>Descent</name><trkseg>
+        <trkpt lat="37.000" lon="-122.0"><ele>220</ele></trkpt>
+        <trkpt lat="37.005" lon="-122.0"><ele>190</ele></trkpt>
+        <trkpt lat="37.010" lon="-122.0"><ele>155</ele></trkpt>
+        <trkpt lat="37.015" lon="-122.0"><ele>120</ele></trkpt>
+        </trkseg></trk></gpx>
+        """.data(using: .utf8)!
+        let route = try RouteFileParser.parse(data: gpx, filename: "descent.gpx")
+        let profile = RouteAnalyzer.analyze(route: route, patch: nil, mode: .total)
+
+        XCTAssertNotNil(profile)
+        XCTAssertGreaterThan(profile?.descentMeters ?? 0, 80)
+        XCTAssertLessThan(profile?.ascentMeters ?? 1, 5)
+    }
+
     func testAnalyzerProducesProfileAndMeaningfulTotals() throws {
         let gpx = """
         <gpx><trk><name>Test</name><trkseg>

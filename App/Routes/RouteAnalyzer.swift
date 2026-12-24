@@ -251,22 +251,28 @@ enum RouteAnalyzer {
     }
 
     private static func ascentDescent(elevations: [Double], reversalThreshold: Double) -> (ascent: Double, descent: Double) {
-        guard var anchor = elevations.first else { return (0, 0) }
-        var extreme = anchor
+        guard let firstElevation = elevations.first else { return (0, 0) }
+        var anchor = firstElevation
+        var extreme = firstElevation
+        var minimum = firstElevation
+        var maximum = firstElevation
         var direction = 0
         var ascent = 0.0
         var descent = 0.0
 
         for elevation in elevations.dropFirst() {
+            minimum = min(minimum, elevation)
+            maximum = max(maximum, elevation)
+
             if direction == 0 {
-                if elevation - anchor >= reversalThreshold {
+                if elevation - minimum >= reversalThreshold {
                     direction = 1
+                    anchor = minimum
                     extreme = elevation
-                } else if anchor - elevation >= reversalThreshold {
+                } else if maximum - elevation >= reversalThreshold {
                     direction = -1
+                    anchor = maximum
                     extreme = elevation
-                } else {
-                    anchor = min(anchor, elevation)
                 }
             } else if direction == 1 {
                 if elevation > extreme {
