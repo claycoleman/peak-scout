@@ -34,7 +34,7 @@ enum TerrainMeshBuilder {
             let v = uvAxisValues[row]
             for column in 0..<meshGridSize {
                 let u = uvAxisValues[column]
-                let position = patch.scenePosition(forNormalizedUV: SIMD2(u, v))
+                let position = meshPosition(for: patch, uv: SIMD2(u, v))
                 positions.append(position)
                 vertices.append(SCNVector3(position.x, position.y, position.z))
                 let textureU = (u + textureMarginExtent) / (1 + textureMarginExtent * 2)
@@ -122,6 +122,21 @@ enum TerrainMeshBuilder {
         return node
     }
 
+
+
+    private static func meshPosition(for patch: TerrainPatch, uv: SIMD2<Double>) -> SIMD3<Float> {
+        var position = patch.scenePosition(forNormalizedUV: uv)
+        let outsideU = max(0, -uv.x, uv.x - 1)
+        let outsideV = max(0, -uv.y, uv.y - 1)
+        let outside = max(outsideU, outsideV)
+        guard outside > 0 else { return position }
+
+        let linearAmount = min(1, outside / 0.42)
+        let smoothAmount = linearAmount * linearAmount * (3 - linearAmount * 2)
+        let reliefWorld = Double(patch.reliefMeters) * patch.metersToWorldUnits * patch.verticalExaggeration
+        position.y -= Float(reliefWorld * 0.35 * smoothAmount)
+        return position
+    }
 
     private static func atmosphericTexture(for imagery: UIImage) -> UIImage {
         if let cached = atmosphericTextureCache.object(forKey: imagery) {
