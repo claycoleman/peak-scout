@@ -13,7 +13,10 @@ Native iPhone app for scouting hiking areas with interactive 3D terrain, mapped 
 - GPS location display and foreground route recording
 - Yosemite, Rainier, Zion, Tetons, and Banff starting areas
 
-Planned core workflow: import GPX/TCX trails, inspect them on the terrain, scrub an elevation profile, and analyze meaningful climb/descent sections.
+- Import GPX/TCX routes exported from AllTrails, Gaia, CalTopo, Garmin, or other hiking apps
+- Center terrain on imported routes, render them along the 3D terrain, and inspect a bundled Mist Trail sample
+- Scrub an elevation profile while a blue position marker moves along the route in 3D
+- Compare total, meaningful, and big-climb elevation analysis modes with gain/loss and strenuousness-colored sections
 
 ## Build
 
