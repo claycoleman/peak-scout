@@ -50,8 +50,12 @@ actor OverpassService {
     private var cache: [String: OverpassResult] = [:]
     private let session = URLSession.shared
 
+    nonisolated static func cacheKey(south: Double, west: Double, north: Double, east: Double) -> String {
+        [south, west, north, east].map { String(format: "%.4f", $0) }.joined(separator: ",")
+    }
+
     func trails(south: Double, west: Double, north: Double, east: Double) async throws -> OverpassResult {
-        let key = [south, west, north, east].map { String(format: "%.4f", $0) }.joined(separator: ",")
+        let key = OverpassService.cacheKey(south: south, west: west, north: north, east: east)
         if let cached = cache[key] {
             return cached
         }

@@ -6,8 +6,11 @@ enum DiskDataCache {
     static func data(forKey key: String, namespace: String) -> Data? {
         let url = fileURL(forKey: key, namespace: namespace)
         guard let attributes = try? fileManager.attributesOfItem(atPath: url.path),
-              let modificationDate = attributes[.modificationDate] as? Date,
-              modificationDate.timeIntervalSinceNow > -60 * 60 * 24 * 30 else {
+              let modificationDate = attributes[.modificationDate] as? Date else {
+            return nil
+        }
+        let pinned = pinnedKeys(namespace: namespace).contains(safeKey(forKey: key))
+        guard pinned || modificationDate.timeIntervalSinceNow > -60 * 60 * 24 * 30 else {
             return nil
         }
         return try? Data(contentsOf: url)

@@ -634,6 +634,15 @@ final class TerrainExplorerViewModel: ObservableObject {
             let keys = jobs.map { "\($0.zoom)/\($0.x)/\($0.y)" }
             DiskDataCache.pin(keys: keys, namespace: "elevation-tiles")
             DiskDataCache.pin(keys: keys, namespace: "imagery-tiles")
+
+            let south = patch.south
+            let west = patch.west
+            let north = patch.north
+            let east = patch.east
+            if (try? await OverpassService.shared.trails(south: south, west: west, north: north, east: east)) != nil {
+                let trailKey = OverpassService.cacheKey(south: south, west: west, north: north, east: east)
+                DiskDataCache.pin(keys: [trailKey], namespace: "trail-responses")
+            }
             isDownloadingOfflineArea = false
             hasOfflineData = true
             statusMessage = "Area saved for offline use — \(jobs.count) tiles pinned"
