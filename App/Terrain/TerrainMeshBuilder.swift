@@ -5,16 +5,19 @@ import UIKit
 import simd
 
 enum TerrainMeshBuilder {
+    private static let marginExtent = 0.5
+    private static let atmosphericTextureCache = NSCache<UIImage, UIImage>()
+
     static func makeTerrainNode(patch: TerrainPatch, imagery: UIImage?) -> SCNNode {
         let gridSize = patch.gridSize
         let marginSteps = 10
-        let marginExtent = 0.5
         let centralValues = (0..<gridSize).map { Double($0) / Double(gridSize - 1) }
         let marginOffsets = (1...marginSteps).map { index in
             marginExtent * pow(Double(index) / Double(marginSteps), 1.9)
         }
         let uvAxisValues = marginOffsets.reversed().map { -$0 } + centralValues + marginOffsets.map { 1 + $0 }
         let meshGridSize = uvAxisValues.count
+        let sceneImagery = imagery.map { atmosphericTexture(for: $0) }
         var vertices = [SCNVector3]()
         var positions = [SIMD3<Float>]()
         var textureCoordinates = [CGPoint]()
@@ -31,7 +34,9 @@ enum TerrainMeshBuilder {
                 let position = patch.scenePosition(forNormalizedUV: SIMD2(u, v))
                 positions.append(position)
                 vertices.append(SCNVector3(position.x, position.y, position.z))
-                textureCoordinates.append(CGPoint(x: u, y: 1 - v))
+                let textureU = (u + marginExtent) / (1 + marginExtent * 2)
+                let textureV = (v + marginExtent) / (1 + marginExtent * 2)
+                textureCoordinates.append(CGPoint(x: textureU, y: 1 - textureV))
             }
         }
 
@@ -73,7 +78,7 @@ enum TerrainMeshBuilder {
             let normalizedElevation = patch.reliefMeters > 1 ? Double((elevation - patch.minimumElevation) / patch.reliefMeters) : 0
             let normalY = max(0, min(1, Double(normalAccumulators[index].y / max(simd_length(normalAccumulators[index]), 0.0001))))
             let terrainTint = terrainColor(normalizedElevation: normalizedElevation, light: normalY)
-            let baseColor = imagery == nil ? terrainTint : SCNVector3(1, 1, 1)
+            let baseColor = sceneImagery == nil ? terrainTint : SCNVector3(1, 1, 1)
             let outsideU = max(0, -uv.x, uv.x - 1)
             let outsideV = max(0, -uv.y, uv.y - 1)
             let hazeAmount = Float(min(1, max(outsideU, outsideV) / 0.18))
@@ -98,7 +103,7 @@ enum TerrainMeshBuilder {
         material.lightingModel = .physicallyBased
         material.roughness.contents = NSNumber(value: 0.92)
         material.metalness.contents = NSNumber(value: 0)
-        material.diffuse.contents = imagery ?? UIColor.white
+        material.diffuse.contents = sceneImagery ?? UIColor.white
         material.diffuse.wrapS = .clamp
         material.diffuse.wrapT = .clamp
         material.isDoubleSided = true
@@ -107,6 +112,71 @@ enum TerrainMeshBuilder {
         let node = SCNNode(geometry: geometry)
         node.name = "terrain"
         return node
+    }
+
+
+    private static func atmosphericTexture(for imagery: UIImage) -> UIImage {
+        if let cached = atmosphericTextureCache.object(forKey: imagery) {
+            return cached
+        }
+
+        let coreFraction = 1 / (1 + marginExtent * 2)
+        let canvasSize = CGSize(
+            width: imagery.size.width / coreFraction,
+            height: imagery.size.height / coreFraction
+        )
+        let coreRect = CGRect(
+            x: (canvasSize.width - imagery.size.width) / 2,
+            y: (canvasSize.height - imagery.size.height) / 2,
+            width: imagery.size.width,
+            height: imagery.size.height
+        )
+        let haze = UIColor(red: 0.76, green: 0.86, blue: 0.94, alpha: 1)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: canvasSize, format: format)
+        let texture = renderer.image { rendererContext in
+            let context = rendererContext.cgContext
+            context.setFillColor(haze.cgColor)
+            context.fill(CGRect(origin: .zero, size: canvasSize))
+            imagery.draw(in: coreRect)
+
+            func overlayGradient(in rect: CGRect, start: CGPoint, end: CGPoint) {
+                let colors = [haze.cgColor, haze.withAlphaComponent(0).cgColor] as CFArray
+                guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { return }
+                context.saveGState()
+                context.clip(to: rect)
+                context.drawLinearGradient(gradient, start: start, end: end, options: [])
+                context.restoreGState()
+            }
+
+            let left = coreRect.minX
+            let right = coreRect.maxX
+            let top = coreRect.minY
+            let bottom = coreRect.maxY
+            overlayGradient(
+                in: CGRect(x: 0, y: 0, width: left, height: canvasSize.height),
+                start: CGPoint(x: 0, y: 0),
+                end: CGPoint(x: left, y: 0)
+            )
+            overlayGradient(
+                in: CGRect(x: right, y: 0, width: canvasSize.width - right, height: canvasSize.height),
+                start: CGPoint(x: canvasSize.width, y: 0),
+                end: CGPoint(x: right, y: 0)
+            )
+            overlayGradient(
+                in: CGRect(x: 0, y: 0, width: canvasSize.width, height: top),
+                start: CGPoint(x: 0, y: 0),
+                end: CGPoint(x: 0, y: top)
+            )
+            overlayGradient(
+                in: CGRect(x: 0, y: bottom, width: canvasSize.width, height: canvasSize.height - bottom),
+                start: CGPoint(x: 0, y: canvasSize.height),
+                end: CGPoint(x: 0, y: bottom)
+            )
+        }
+        atmosphericTextureCache.setObject(texture, forKey: imagery)
+        return texture
     }
 
     static func makeTrailsNode(patch: TerrainPatch, trails: [Trail], selectedTrailID: String?) -> SCNNode {
