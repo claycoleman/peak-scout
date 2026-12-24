@@ -13,6 +13,7 @@ struct ContentView: View {
                 patch: viewModel.patch,
                 imagery: viewModel.imagery,
                 trails: viewModel.trails,
+                peaks: viewModel.peaks,
                 importedRoute: viewModel.importedRoute,
                 selectedTrailID: viewModel.selectedTrailID,
                 userCoordinate: viewModel.locationService.currentCoordinate,

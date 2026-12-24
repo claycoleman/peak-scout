@@ -7,6 +7,7 @@ struct TerrainSceneView: UIViewRepresentable {
     let patch: TerrainPatch?
     let imagery: UIImage?
     let trails: [Trail]
+    let peaks: [Peak]
     let importedRoute: ImportedRoute?
     let selectedTrailID: String?
     let userCoordinate: CLLocationCoordinate2D?
@@ -76,6 +77,7 @@ struct TerrainSceneView: UIViewRepresentable {
                 patch: patch,
                 imagery: imagery,
                 trails: trails,
+                peaks: peaks,
                 importedRoute: importedRoute,
                 selectedTrailID: selectedTrailID,
                 userCoordinate: userCoordinate,
@@ -323,6 +325,7 @@ struct TerrainSceneView: UIViewRepresentable {
             patch: TerrainPatch?,
             imagery: UIImage?,
             trails: [Trail],
+            peaks: [Peak],
             importedRoute: ImportedRoute?,
             selectedTrailID: String?,
             userCoordinate: CLLocationCoordinate2D?,
@@ -339,6 +342,7 @@ struct TerrainSceneView: UIViewRepresentable {
                 renderedPatchID = nil
                 renderedTerrainKey = nil
                 renderedTrailsKey = nil
+                renderedPeaksKey = nil
                 return
             }
             if patch.id != renderedPatchID {
@@ -366,6 +370,7 @@ struct TerrainSceneView: UIViewRepresentable {
             let patchKey = "\(patch.zoom)/\(patch.tileX0)/\(patch.tileY0)/\(patch.tileCount)/\(patch.gridSize)"
             updateTerrainNode(patch: patch, imagery: imagery, patchKey: patchKey)
             updateTrailsNode(patch: patch, trails: trails, selectedTrailID: selectedTrailID, patchKey: patchKey)
+            updatePeaksNode(patch: patch, peaks: peaks, patchKey: patchKey)
             updateOverlayNodes(patch: patch, importedRoute: importedRoute, inspection: inspection)
             rebuildPositionNodes(patch: patch, userCoordinate: userCoordinate, routeFocusCoordinate: routeFocusCoordinate, trackedCoordinates: trackedCoordinates, routeBuilderCoordinates: routeBuilderCoordinates)
         }
@@ -408,6 +413,27 @@ struct TerrainSceneView: UIViewRepresentable {
                 DispatchQueue.main.async {
                     guard let self, generation == self.trailsBuildGeneration, self.renderedTrailsKey == key else { return }
                     self.installNode(node, named: "trails", atFront: false)
+                }
+            }
+        }
+
+        private func updatePeaksNode(patch: TerrainPatch, peaks: [Peak], patchKey: String) {
+            let key = "\(patchKey)|\(peaks.count)|\(peaks.first?.id ?? "-")"
+            guard key != renderedPeaksKey else { return }
+            if let cached = Coordinator.peaksNodeCache.object(forKey: key as NSString) {
+                installNode(cached, named: "peaks", atFront: false)
+                renderedPeaksKey = key
+                return
+            }
+            peaksBuildGeneration += 1
+            let generation = peaksBuildGeneration
+            renderedPeaksKey = key
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let node = TerrainMeshBuilder.makePeaksNode(patch: patch, peaks: peaks)
+                Coordinator.peaksNodeCache.setObject(node, forKey: key as NSString)
+                DispatchQueue.main.async {
+                    guard let self, generation == self.peaksBuildGeneration, self.renderedPeaksKey == key else { return }
+                    self.installNode(node, named: "peaks", atFront: false)
                 }
             }
         }
@@ -509,8 +535,10 @@ struct TerrainSceneView: UIViewRepresentable {
         private var renderedPatchID: UUID?
         private var renderedTerrainKey: String?
         private var renderedTrailsKey: String?
+        private var renderedPeaksKey: String?
         private var terrainBuildGeneration = 0
         private var trailsBuildGeneration = 0
+        private var peaksBuildGeneration = 0
 
         private static let terrainNodeCache: NSCache<NSString, SCNNode> = {
             let cache = NSCache<NSString, SCNNode>()
@@ -519,6 +547,12 @@ struct TerrainSceneView: UIViewRepresentable {
         }()
 
         private static let trailsNodeCache: NSCache<NSString, SCNNode> = {
+            let cache = NSCache<NSString, SCNNode>()
+            cache.countLimit = 8
+            return cache
+        }()
+
+        private static let peaksNodeCache: NSCache<NSString, SCNNode> = {
             let cache = NSCache<NSString, SCNNode>()
             cache.countLimit = 8
             return cache

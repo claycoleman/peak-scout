@@ -254,6 +254,85 @@ enum TerrainMeshBuilder {
         return UIImage(cgImage: image)
     }()
 
+    static func makePeaksNode(patch: TerrainPatch, peaks: [Peak]) -> SCNNode {
+        let container = SCNNode()
+        container.name = "peaks"
+        let visible = peaks.filter { patch.contains($0.coordinate) }.prefix(14)
+        for peak in visible {
+            guard let position = patch.scenePosition(for: peak.coordinate) else { continue }
+            let node = SCNNode()
+            node.position = SCNVector3(position.x, position.y + 2.1, position.z)
+
+            let markerGeometry = SCNSphere(radius: 0.32)
+            markerGeometry.segmentCount = 12
+            let markerMaterial = SCNMaterial()
+            markerMaterial.lightingModel = .constant
+            markerMaterial.diffuse.contents = UIColor.white
+            markerGeometry.materials = [markerMaterial]
+            let marker = SCNNode(geometry: markerGeometry)
+            marker.position = SCNVector3(0, -1.55, 0)
+            node.addChildNode(marker)
+
+            let labelImage = peakLabelImage(name: peak.name, elevationMeters: peak.elevationMeters)
+            let aspect = labelImage.size.width / max(labelImage.size.height, 1)
+            let planeHeight: CGFloat = 1.75
+            let plane = SCNPlane(width: planeHeight * aspect, height: planeHeight)
+            let labelMaterial = SCNMaterial()
+            labelMaterial.lightingModel = .constant
+            labelMaterial.diffuse.contents = labelImage
+            labelMaterial.isDoubleSided = true
+            plane.materials = [labelMaterial]
+            let label = SCNNode(geometry: plane)
+            node.addChildNode(label)
+
+            let billboard = SCNBillboardConstraint()
+            billboard.freeAxes = .all
+            node.constraints = [billboard]
+            container.addChildNode(node)
+        }
+        return container
+    }
+
+    private static func peakLabelImage(name: String, elevationMeters: Double?) -> UIImage {
+        let text: String
+        if let elevationMeters {
+            let feet = Int((elevationMeters * 3.28084).rounded())
+            text = "\(name) · \(feet.formatted()) ft"
+        } else {
+            text = name
+        }
+        let font = UIFont.systemFont(ofSize: 42, weight: .semibold)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: UIColor.white
+        ]
+        let textSize = (text as NSString).size(withAttributes: attributes)
+        let horizontalPadding: CGFloat = 30
+        let verticalPadding: CGFloat = 16
+        let canvas = CGSize(
+            width: ceil(textSize.width + horizontalPadding * 2),
+            height: ceil(textSize.height + verticalPadding * 2)
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: canvas, format: format)
+        return renderer.image { rendererContext in
+            let context = rendererContext.cgContext
+            let backgroundRect = CGRect(origin: .zero, size: canvas)
+            let path = UIBezierPath(roundedRect: backgroundRect.insetBy(dx: 1, dy: 1), cornerRadius: canvas.height / 2.6)
+            context.saveGState()
+            context.addPath(path.cgPath)
+            context.setFillColor(UIColor(red: 0.05, green: 0.12, blue: 0.22, alpha: 0.78).cgColor)
+            context.fillPath()
+            context.restoreGState()
+            (text as NSString).draw(
+                at: CGPoint(x: horizontalPadding, y: verticalPadding),
+                withAttributes: attributes
+            )
+        }
+    }
+
     static func makeTrailsNode(patch: TerrainPatch, trails: [Trail], selectedTrailID: String?) -> SCNNode {
         var vertices = [SCNVector3]()
         var colors = [SCNVector3]()

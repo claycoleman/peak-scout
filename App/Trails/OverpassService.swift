@@ -8,8 +8,27 @@ struct OverpassResponse: Decodable {
 struct OverpassElement: Decodable {
     let type: String
     let id: Int
+    let lat: Double?
+    let lon: Double?
     let tags: [String: String]?
     let geometry: [OverpassGeometryPoint]?
+}
+
+struct Peak: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let elevationMeters: Double?
+    let latitude: Double
+    let longitude: Double
+
+    var coordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+}
+
+struct OverpassResult {
+    let trails: [Trail]
+    let peaks: [Peak]
 }
 
 struct OverpassGeometryPoint: Decodable {
@@ -28,10 +47,10 @@ enum TrailDataError: LocalizedError {
 actor OverpassService {
     static let shared = OverpassService()
 
-    private var cache: [String: [Trail]] = [:]
+    private var cache: [String: OverpassResult] = [:]
     private let session = URLSession.shared
 
-    func trails(south: Double, west: Double, north: Double, east: Double) async throws -> [Trail] {
+    func trails(south: Double, west: Double, north: Double, east: Double) async throws -> OverpassResult {
         let key = [south, west, north, east].map { String(format: "%.4f", $0) }.joined(separator: ",")
         if let cached = cache[key] {
             return cached
@@ -42,6 +61,7 @@ actor OverpassService {
         (
           way["highway"~"^(path|footway|track|bridleway|steps)$"](\(south),\(west),\(north),\(east));
           way["route"="hiking"](\(south),\(west),\(north),\(east));
+          node["natural"="peak"]["name"](\(south),\(west),\(north),\(east));
         );
         out geom;
         """
@@ -104,10 +124,23 @@ actor OverpassService {
             return lhs.lengthMeters > rhs.lengthMeters
         }
 
+        let peaks = decoded.elements.compactMap { element -> Peak? in
+            guard element.type == "node",
+                  let lat = element.lat,
+                  let lon = element.lon,
+                  let rawName = element.tags?["name"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !rawName.isEmpty else { return nil }
+            let elevationText = element.tags?["ele"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let elevation = elevationText.flatMap { Double($0.replacingOccurrences(of: ",", with: "")) }
+            return Peak(id: "node/\(element.id)", name: rawName, elevationMeters: elevation, latitude: lat, longitude: lon)
+        }
+        .sorted { ($0.elevationMeters ?? 0) > ($1.elevationMeters ?? 0) }
+
+        let result = OverpassResult(trails: trails, peaks: peaks)
         if cache.count > 8 {
             cache.removeAll(keepingCapacity: true)
         }
-        cache[key] = trails
-        return trails
+        cache[key] = result
+        return result
     }
 }

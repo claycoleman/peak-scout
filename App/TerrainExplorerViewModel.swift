@@ -22,6 +22,7 @@ final class TerrainExplorerViewModel: ObservableObject {
     @Published private(set) var patch: TerrainPatch?
     @Published private(set) var imagery: UIImage?
     @Published private(set) var trails: [Trail] = []
+    @Published private(set) var peaks: [Peak] = []
     @Published var selectedTrailID: String? {
         didSet { sceneRevision += 1 }
     }
@@ -138,12 +139,14 @@ final class TerrainExplorerViewModel: ObservableObject {
             patch = loadedPatch
             reanalyzeRoute()
             trails = []
+            peaks = []
             imagery = loadedImagery
             sceneRevision += 1
             statusMessage = "Loading trails…"
 
-            if let loadedTrails = try? await trailResult, generation == loadGeneration {
-                trails = loadedTrails
+            if let overpassResult = try? await trailResult, generation == loadGeneration {
+                trails = overpassResult.trails
+                peaks = overpassResult.peaks
                 sceneRevision += 1
             }
 
