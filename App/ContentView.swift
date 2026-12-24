@@ -286,7 +286,7 @@ private struct BottomSheet: View {
                             )
                         }
                         if let inspection = viewModel.inspection {
-                            InspectionCard(inspection: inspection)
+                            InspectionCard(inspection: inspection, onDismiss: viewModel.clearInspection)
                         }
                         TrackingCard(viewModel: viewModel)
                         trailSection
@@ -627,11 +627,22 @@ private struct StatCard: View {
 
 private struct InspectionCard: View {
     let inspection: TerrainInspection
+    let onDismiss: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Terrain inspection")
-                .font(.subheadline.weight(.bold))
+            HStack {
+                Text("Terrain inspection")
+                    .font(.subheadline.weight(.bold))
+                Spacer()
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss terrain inspection")
+            }
             Text("\(formattedFeet(inspection.elevationMeters)) elevation • \(Int(inspection.slopeDegrees.rounded()))° slope • \(coordinateDescription(inspection.coordinate))")
                 .font(.caption)
                 .foregroundStyle(.secondary)

@@ -338,6 +338,12 @@ final class TerrainExplorerViewModel: ObservableObject {
         sceneRevision += 1
     }
 
+    func clearInspection() {
+        guard inspection != nil else { return }
+        inspection = nil
+        sceneRevision += 1
+    }
+
     func handleTerrainTap(_ inspection: TerrainInspection) {
         if isRouteBuilderActive {
             routeWaypoints.append(RouteWaypoint(coordinate: inspection.coordinate))
