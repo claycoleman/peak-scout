@@ -17,10 +17,12 @@ struct TerrainSceneView: UIViewRepresentable {
     let sceneRevision: Int
     let positionRevision: Int
     let cameraResetRevision: Int
+    let recenteringEnabled: Bool
     let onInspect: (TerrainInspection) -> Void
+    let onRecenter: (CLLocationCoordinate2D) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onInspect: onInspect)
+        Coordinator(onInspect: onInspect, onRecenter: onRecenter)
     }
 
     func makeUIView(context: Context) -> SCNView {
@@ -61,6 +63,7 @@ struct TerrainSceneView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: SCNView, context: Context) {
+        context.coordinator.recenteringEnabled = recenteringEnabled
         if cameraResetRevision != context.coordinator.lastCameraResetRevision {
             context.coordinator.lastCameraResetRevision = cameraResetRevision
             context.coordinator.resetCamera()
@@ -99,6 +102,8 @@ struct TerrainSceneView: UIViewRepresentable {
         var lastPositionRevision = -1
         var lastCameraResetRevision = -1
         var onInspect: (TerrainInspection) -> Void
+        var onRecenter: (CLLocationCoordinate2D) -> Void
+        var recenteringEnabled = true
 
         private let contentNode = SCNNode()
         private let cameraNode = SCNNode()
@@ -110,8 +115,9 @@ struct TerrainSceneView: UIViewRepresentable {
         private var cameraAzimuth = 0.0
         private var cameraElevationAngle = atan2(67.0, 96.0)
 
-        init(onInspect: @escaping (TerrainInspection) -> Void) {
+        init(onInspect: @escaping (TerrainInspection) -> Void, onRecenter: @escaping (CLLocationCoordinate2D) -> Void) {
             self.onInspect = onInspect
+            self.onRecenter = onRecenter
         }
 
         func configureSceneIfNeeded() {
@@ -191,6 +197,10 @@ struct TerrainSceneView: UIViewRepresentable {
         }
 
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            if recognizer.state == .ended || recognizer.state == .cancelled {
+                requestRecenterIfNeeded()
+                return
+            }
             guard recognizer.state == .changed, let view = sceneView else { return }
             let translation = recognizer.translation(in: view)
             recognizer.setTranslation(.zero, in: view)
@@ -209,6 +219,16 @@ struct TerrainSceneView: UIViewRepresentable {
             cameraTarget.x = min(panLimit, max(-panLimit, cameraTarget.x))
             cameraTarget.z = min(panLimit, max(-panLimit, cameraTarget.z))
             applyCamera()
+        }
+
+
+        private func requestRecenterIfNeeded() {
+            guard recenteringEnabled, let patch = currentPatch else { return }
+            let furthestOffset = max(abs(cameraTarget.x), abs(cameraTarget.z))
+            guard furthestOffset > 24 else { return }
+            let uv = patch.normalizedUV(forSceneX: cameraTarget.x, z: cameraTarget.z)
+            guard uv.x > 0.02, uv.x < 0.98, uv.y > 0.02, uv.y < 0.98 else { return }
+            onRecenter(patch.coordinate(forNormalizedUV: uv))
         }
 
         @objc func handleTilt(_ recognizer: UIPanGestureRecognizer) {
@@ -257,6 +277,11 @@ struct TerrainSceneView: UIViewRepresentable {
 
             guard let patch else {
                 return
+            }
+            if patch.id != renderedPatchID {
+                renderedPatchID = patch.id
+                cameraTarget = SIMD3<Float>(0, 0, 0)
+                applyCamera()
             }
 
             let terrainNode = TerrainMeshBuilder.makeTerrainNode(patch: patch, imagery: imagery)
@@ -350,6 +375,7 @@ struct TerrainSceneView: UIViewRepresentable {
         }
 
         private var currentPatch: TerrainPatch?
+        private var renderedPatchID: UUID?
 
     }
 }

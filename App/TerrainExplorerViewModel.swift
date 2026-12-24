@@ -327,6 +327,21 @@ final class TerrainExplorerViewModel: ObservableObject {
         }
     }
 
+
+    func recenterTerrain(at coordinate: CLLocationCoordinate2D) {
+        guard let patch, !isLoading else { return }
+        Task {
+            await load(
+                center: coordinate,
+                name: "Explored terrain",
+                zoom: patch.zoom,
+                radius: (patch.tileCount - 1) / 2,
+                gridSize: patch.gridSize,
+                preserveImportedRoute: true
+            )
+        }
+    }
+
     func selectPreset(_ preset: AreaPreset) {
         Task {
             await load(center: preset.coordinate, name: preset.name)
