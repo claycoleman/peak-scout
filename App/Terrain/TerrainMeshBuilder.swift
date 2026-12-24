@@ -5,7 +5,8 @@ import UIKit
 import simd
 
 enum TerrainMeshBuilder {
-    private static let marginExtent = 0.5
+    private static let marginExtent = 1.0
+    private static let textureMarginExtent = 0.5
     private static let atmosphericTextureCache = NSCache<UIImage, UIImage>()
 
     static func makeTerrainNode(patch: TerrainPatch, imagery: UIImage?) -> SCNNode {
@@ -34,8 +35,8 @@ enum TerrainMeshBuilder {
                 let position = patch.scenePosition(forNormalizedUV: SIMD2(u, v))
                 positions.append(position)
                 vertices.append(SCNVector3(position.x, position.y, position.z))
-                let textureU = (u + marginExtent) / (1 + marginExtent * 2)
-                let textureV = (v + marginExtent) / (1 + marginExtent * 2)
+                let textureU = (u + textureMarginExtent) / (1 + textureMarginExtent * 2)
+                let textureV = (v + textureMarginExtent) / (1 + textureMarginExtent * 2)
                 textureCoordinates.append(CGPoint(x: textureU, y: 1 - textureV))
             }
         }
@@ -82,7 +83,7 @@ enum TerrainMeshBuilder {
             let outsideU = max(0, -uv.x, uv.x - 1)
             let outsideV = max(0, -uv.y, uv.y - 1)
             let hazeAmount = Float(min(1, max(outsideU, outsideV) / 0.18))
-            let hazeColor = SCNVector3(0.76, 0.86, 0.94)
+            let hazeColor = SCNVector3(0.80, 0.89, 0.96)
             return SCNVector3(
                 baseColor.x * (1 - hazeAmount) + hazeColor.x * hazeAmount,
                 baseColor.y * (1 - hazeAmount) + hazeColor.y * hazeAmount,
@@ -120,7 +121,7 @@ enum TerrainMeshBuilder {
             return cached
         }
 
-        let coreFraction = CGFloat(1 / (1 + marginExtent * 2))
+        let coreFraction = CGFloat(1 / (1 + textureMarginExtent * 2))
         let canvasSize = CGSize(
             width: imagery.size.width / coreFraction,
             height: imagery.size.height / coreFraction
@@ -131,7 +132,7 @@ enum TerrainMeshBuilder {
             width: imagery.size.width,
             height: imagery.size.height
         )
-        let haze = UIColor(red: 0.76, green: 0.86, blue: 0.94, alpha: 1)
+        let haze = UIColor(red: 0.80, green: 0.89, blue: 0.96, alpha: 1)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let renderer = UIGraphicsImageRenderer(size: canvasSize, format: format)
@@ -142,7 +143,7 @@ enum TerrainMeshBuilder {
             imagery.draw(in: coreRect)
 
             func overlayGradient(in rect: CGRect, start: CGPoint, end: CGPoint) {
-                let colors = [haze.cgColor, haze.withAlphaComponent(0).cgColor] as CFArray
+                let colors = [haze.withAlphaComponent(0).cgColor, haze.cgColor] as CFArray
                 guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { return }
                 context.saveGState()
                 context.clip(to: rect)
@@ -154,25 +155,26 @@ enum TerrainMeshBuilder {
             let right = coreRect.maxX
             let top = coreRect.minY
             let bottom = coreRect.maxY
+            let fadeInset = max(80, imagery.size.width * 0.18)
             overlayGradient(
-                in: CGRect(x: 0, y: 0, width: left, height: canvasSize.height),
-                start: CGPoint(x: 0, y: 0),
-                end: CGPoint(x: left, y: 0)
+                in: CGRect(x: 0, y: 0, width: left + fadeInset, height: canvasSize.height),
+                start: CGPoint(x: left + fadeInset, y: 0),
+                end: CGPoint(x: 0, y: 0)
             )
             overlayGradient(
-                in: CGRect(x: right, y: 0, width: canvasSize.width - right, height: canvasSize.height),
-                start: CGPoint(x: canvasSize.width, y: 0),
-                end: CGPoint(x: right, y: 0)
+                in: CGRect(x: right - fadeInset, y: 0, width: canvasSize.width - right + fadeInset, height: canvasSize.height),
+                start: CGPoint(x: right - fadeInset, y: 0),
+                end: CGPoint(x: canvasSize.width, y: 0)
             )
             overlayGradient(
-                in: CGRect(x: 0, y: 0, width: canvasSize.width, height: top),
-                start: CGPoint(x: 0, y: 0),
-                end: CGPoint(x: 0, y: top)
+                in: CGRect(x: 0, y: 0, width: canvasSize.width, height: top + fadeInset),
+                start: CGPoint(x: 0, y: top + fadeInset),
+                end: CGPoint(x: 0, y: 0)
             )
             overlayGradient(
-                in: CGRect(x: 0, y: bottom, width: canvasSize.width, height: canvasSize.height - bottom),
-                start: CGPoint(x: 0, y: canvasSize.height),
-                end: CGPoint(x: 0, y: bottom)
+                in: CGRect(x: 0, y: bottom - fadeInset, width: canvasSize.width, height: canvasSize.height - bottom + fadeInset),
+                start: CGPoint(x: 0, y: bottom - fadeInset),
+                end: CGPoint(x: 0, y: canvasSize.height)
             )
         }
         atmosphericTextureCache.setObject(texture, forKey: imagery)

@@ -120,7 +120,7 @@ struct TerrainSceneView: UIViewRepresentable {
             scene.background.contents = AtmosphereTexture.sky
             scene.fogStartDistance = 96
             scene.fogEndDistance = 220
-            scene.fogColor = UIColor(red: 0.76, green: 0.86, blue: 0.94, alpha: 1)
+            scene.fogColor = UIColor(red: 0.80, green: 0.89, blue: 0.96, alpha: 1)
 
             targetNode.position = SCNVector3(0, 0, 0)
             scene.rootNode.addChildNode(targetNode)
@@ -346,8 +346,8 @@ private enum AtmosphereTexture {
             let colors = [
                 UIColor(red: 0.16, green: 0.43, blue: 0.84, alpha: 1).cgColor,
                 UIColor(red: 0.43, green: 0.69, blue: 0.94, alpha: 1).cgColor,
-                UIColor(red: 0.80, green: 0.90, blue: 0.98, alpha: 1).cgColor,
-                UIColor(red: 0.93, green: 0.96, blue: 0.98, alpha: 1).cgColor
+                UIColor(red: 0.80, green: 0.89, blue: 0.96, alpha: 1).cgColor,
+                UIColor(red: 0.90, green: 0.95, blue: 0.98, alpha: 1).cgColor
             ] as CFArray
             let locations: [CGFloat] = [0, 0.42, 0.76, 1]
             if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: locations) {
