@@ -26,7 +26,7 @@ struct TerrainSceneView: UIViewRepresentable {
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
         view.scene = context.coordinator.scene
-        view.allowsCameraControl = true
+        view.allowsCameraControl = false
         view.autoenablesDefaultLighting = false
         view.backgroundColor = UIColor(red: 0.48, green: 0.69, blue: 0.90, alpha: 1)
         view.antialiasingMode = .multisampling4X
@@ -35,6 +35,26 @@ struct TerrainSceneView: UIViewRepresentable {
 
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         view.addGestureRecognizer(tap)
+
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        pan.minimumNumberOfTouches = 1
+        pan.maximumNumberOfTouches = 1
+        view.addGestureRecognizer(pan)
+
+        let tilt = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTilt(_:)))
+        tilt.minimumNumberOfTouches = 2
+        tilt.maximumNumberOfTouches = 2
+        tilt.delegate = context.coordinator
+        view.addGestureRecognizer(tilt)
+
+        let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePinch(_:)))
+        pinch.delegate = context.coordinator
+        view.addGestureRecognizer(pinch)
+
+        let rotation = UIRotationGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleRotation(_:)))
+        rotation.delegate = context.coordinator
+        view.addGestureRecognizer(rotation)
+
         context.coordinator.sceneView = view
         context.coordinator.configureSceneIfNeeded()
         return view
@@ -72,7 +92,7 @@ struct TerrainSceneView: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let scene = SCNScene()
         weak var sceneView: SCNView?
         var lastRevision = -1
@@ -84,6 +104,10 @@ struct TerrainSceneView: UIViewRepresentable {
         private let cameraNode = SCNNode()
         private let targetNode = SCNNode()
         private var configured = false
+        private var cameraTarget = SIMD3<Float>(0, 0, 0)
+        private var cameraDistance = 117.0
+        private var cameraAzimuth = 0.0
+        private var cameraElevationAngle = atan2(67.0, 96.0)
 
         init(onInspect: @escaping (TerrainInspection) -> Void) {
             self.onInspect = onInspect
@@ -106,12 +130,12 @@ struct TerrainSceneView: UIViewRepresentable {
             camera.zNear = 0.1
             camera.zFar = 500
             cameraNode.camera = camera
-            cameraNode.position = SCNVector3(0, 67, 96)
             let lookAt = SCNLookAtConstraint(target: targetNode)
             lookAt.isGimbalLockEnabled = true
             cameraNode.constraints = [lookAt]
             scene.rootNode.addChildNode(cameraNode)
             sceneView?.pointOfView = cameraNode
+            applyCamera()
 
             let hemisphere = SCNLight()
             hemisphere.type = .ambient
@@ -133,8 +157,70 @@ struct TerrainSceneView: UIViewRepresentable {
         }
 
         func resetCamera() {
-            targetNode.position = SCNVector3(0, 0, 0)
-            cameraNode.position = SCNVector3(0, 67, 96)
+            cameraTarget = SIMD3<Float>(0, 0, 0)
+            cameraDistance = 117
+            cameraAzimuth = 0
+            cameraElevationAngle = atan2(67.0, 96.0)
+            applyCamera()
+        }
+
+        private func applyCamera() {
+            targetNode.position = SCNVector3(cameraTarget.x, cameraTarget.y, cameraTarget.z)
+            let horizontalDistance = cos(cameraElevationAngle) * cameraDistance
+            cameraNode.position = SCNVector3(
+                cameraTarget.x + Float(horizontalDistance * sin(cameraAzimuth)),
+                cameraTarget.y + Float(sin(cameraElevationAngle) * cameraDistance),
+                cameraTarget.z + Float(horizontalDistance * cos(cameraAzimuth))
+            )
+        }
+
+        @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard recognizer.state == .changed, let view = sceneView else { return }
+            let translation = recognizer.translation(in: view)
+            recognizer.setTranslation(.zero, in: view)
+
+            let worldPerPoint = cameraDistance / max(Double(view.bounds.height), 1) * 1.08
+            let dx = Double(translation.x) * worldPerPoint
+            let dy = Double(translation.y) * worldPerPoint
+            let forwardX = -sin(cameraAzimuth)
+            let forwardZ = -cos(cameraAzimuth)
+            let rightX = -forwardZ
+            let rightZ = forwardX
+
+            cameraTarget.x += Float((-rightX * dx) + (forwardX * dy))
+            cameraTarget.z += Float((-rightZ * dx) + (forwardZ * dy))
+            let panLimit: Float = 35
+            cameraTarget.x = min(panLimit, max(-panLimit, cameraTarget.x))
+            cameraTarget.z = min(panLimit, max(-panLimit, cameraTarget.z))
+            applyCamera()
+        }
+
+        @objc func handleTilt(_ recognizer: UIPanGestureRecognizer) {
+            guard recognizer.state == .changed, let view = sceneView else { return }
+            let translation = recognizer.translation(in: view)
+            recognizer.setTranslation(.zero, in: view)
+            cameraElevationAngle += Double(translation.y) * 0.0045
+            cameraElevationAngle = min(1.38, max(0.24, cameraElevationAngle))
+            applyCamera()
+        }
+
+        @objc func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
+            guard recognizer.state == .changed else { return }
+            cameraDistance /= Double(recognizer.scale)
+            cameraDistance = min(190, max(42, cameraDistance))
+            recognizer.scale = 1
+            applyCamera()
+        }
+
+        @objc func handleRotation(_ recognizer: UIRotationGestureRecognizer) {
+            guard recognizer.state == .changed else { return }
+            cameraAzimuth -= Double(recognizer.rotation)
+            recognizer.rotation = 0
+            applyCamera()
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
         }
 
         func rebuildContent(

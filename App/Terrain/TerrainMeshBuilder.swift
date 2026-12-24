@@ -7,9 +7,14 @@ import simd
 enum TerrainMeshBuilder {
     static func makeTerrainNode(patch: TerrainPatch, imagery: UIImage?) -> SCNNode {
         let gridSize = patch.gridSize
-        let marginCells = max(10, gridSize / 7)
-        let meshGridSize = gridSize + marginCells * 2
-        let uvStep = 1.0 / Double(gridSize - 1)
+        let marginSteps = 10
+        let marginExtent = 0.5
+        let centralValues = (0..<gridSize).map { Double($0) / Double(gridSize - 1) }
+        let marginOffsets = (1...marginSteps).map { index in
+            marginExtent * pow(Double(index) / Double(marginSteps), 1.9)
+        }
+        let uvAxisValues = marginOffsets.reversed().map { -$0 } + centralValues + marginOffsets.map { 1 + $0 }
+        let meshGridSize = uvAxisValues.count
         var vertices = [SCNVector3]()
         var positions = [SIMD3<Float>]()
         var textureCoordinates = [CGPoint]()
@@ -20,9 +25,9 @@ enum TerrainMeshBuilder {
         textureCoordinates.reserveCapacity(meshGridSize * meshGridSize)
 
         for row in 0..<meshGridSize {
-            let v = (Double(row) - Double(marginCells)) * uvStep
+            let v = uvAxisValues[row]
             for column in 0..<meshGridSize {
-                let u = (Double(column) - Double(marginCells)) * uvStep
+                let u = uvAxisValues[column]
                 let position = patch.scenePosition(forNormalizedUV: SIMD2(u, v))
                 positions.append(position)
                 vertices.append(SCNVector3(position.x, position.y, position.z))
@@ -63,14 +68,21 @@ enum TerrainMeshBuilder {
         let colors = positions.indices.map { index -> SCNVector3 in
             let row = index / meshGridSize
             let column = index % meshGridSize
-            let uv = SIMD2(
-                (Double(column) - Double(marginCells)) * uvStep,
-                (Double(row) - Double(marginCells)) * uvStep
-            )
+            let uv = SIMD2(uvAxisValues[column], uvAxisValues[row])
             let elevation = patch.elevation(atNormalizedUV: uv)
             let normalizedElevation = patch.reliefMeters > 1 ? Double((elevation - patch.minimumElevation) / patch.reliefMeters) : 0
             let normalY = max(0, min(1, Double(normalAccumulators[index].y / max(simd_length(normalAccumulators[index]), 0.0001))))
-            return terrainColor(normalizedElevation: normalizedElevation, light: normalY)
+            let terrainTint = terrainColor(normalizedElevation: normalizedElevation, light: normalY)
+            let baseColor = imagery == nil ? terrainTint : SCNVector3(1, 1, 1)
+            let outsideU = max(0, -uv.x, uv.x - 1)
+            let outsideV = max(0, -uv.y, uv.y - 1)
+            let hazeAmount = Float(min(1, max(outsideU, outsideV) / 0.18))
+            let hazeColor = SCNVector3(0.76, 0.86, 0.94)
+            return SCNVector3(
+                baseColor.x * (1 - hazeAmount) + hazeColor.x * hazeAmount,
+                baseColor.y * (1 - hazeAmount) + hazeColor.y * hazeAmount,
+                baseColor.z * (1 - hazeAmount) + hazeColor.z * hazeAmount
+            )
         }
 
         var sources = [
@@ -78,9 +90,7 @@ enum TerrainMeshBuilder {
             SCNGeometrySource(normals: normals),
             SCNGeometrySource(textureCoordinates: textureCoordinates)
         ]
-        if imagery == nil {
-            sources.append(makeColorSource(colors: colors))
-        }
+        sources.append(makeColorSource(colors: colors))
 
         let element = SCNGeometryElement(indices: indices, primitiveType: .triangles)
         let geometry = SCNGeometry(sources: sources, elements: [element])
