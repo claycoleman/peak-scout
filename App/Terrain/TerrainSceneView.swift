@@ -228,18 +228,24 @@ struct TerrainSceneView: UIViewRepresentable {
         }
 
 
-        private func edgeCoordinate(tileFraction: Float) -> CLLocationCoordinate2D? {
+        private func edgeCoordinate(tileFraction: Float, lookaheadTiles: Float = 0) -> CLLocationCoordinate2D? {
             guard recenteringEnabled, let patch = currentPatch else { return nil }
             let tileWorldSize = Float(patch.worldSize) / Float(patch.tileCount)
             let furthestOffset = max(abs(cameraTarget.x), abs(cameraTarget.z))
             guard furthestOffset > tileWorldSize * tileFraction else { return nil }
-            let uv = patch.normalizedUV(forSceneX: cameraTarget.x, z: cameraTarget.z)
+            var uv = patch.normalizedUV(forSceneX: cameraTarget.x, z: cameraTarget.z)
+            let lookaheadUV = Double(lookaheadTiles) / Double(patch.tileCount)
+            if abs(cameraTarget.x) >= abs(cameraTarget.z) {
+                uv.x += lookaheadUV * (cameraTarget.x >= 0 ? 1 : -1)
+            } else {
+                uv.y += lookaheadUV * (cameraTarget.z >= 0 ? 1 : -1)
+            }
             guard uv.x > 0.02, uv.x < 0.98, uv.y > 0.02, uv.y < 0.98 else { return nil }
             return patch.coordinate(forNormalizedUV: uv)
         }
 
         private func requestPrefetchIfNeeded() {
-            guard let coordinate = edgeCoordinate(tileFraction: 0.35) else { return }
+            guard let coordinate = edgeCoordinate(tileFraction: 0.3, lookaheadTiles: 0.65) else { return }
             onPrefetch(coordinate)
         }
 
