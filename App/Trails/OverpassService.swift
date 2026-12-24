@@ -63,9 +63,19 @@ actor OverpassService {
         request.setValue("PeakScout/0.1", forHTTPHeaderField: "User-Agent")
         request.httpBody = body.data(using: .utf8)
 
-        let (data, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
-            throw TrailDataError.invalidResponse
+        let data: Data
+        do {
+            let (networkData, response) = try await session.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
+                throw TrailDataError.invalidResponse
+            }
+            data = networkData
+            DiskDataCache.store(networkData, forKey: key, namespace: "trail-responses")
+        } catch {
+            guard let cachedData = DiskDataCache.data(forKey: key, namespace: "trail-responses") else {
+                throw error
+            }
+            data = cachedData
         }
 
         let decoded = try JSONDecoder().decode(OverpassResponse.self, from: data)
@@ -94,7 +104,7 @@ actor OverpassService {
             return lhs.lengthMeters > rhs.lengthMeters
         }
 
-        if cache.count > 20 {
+        if cache.count > 8 {
             cache.removeAll(keepingCapacity: true)
         }
         cache[key] = trails

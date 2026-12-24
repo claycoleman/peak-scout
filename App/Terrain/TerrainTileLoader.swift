@@ -185,6 +185,11 @@ actor TerrainTileLoader {
         if let cached = tileCache[key] {
             return cached
         }
+        if let diskData = DiskDataCache.data(forKey: key, namespace: "elevation-tiles"),
+           let diskTile = try? TilePixels(data: diskData) {
+            tileCache[key] = diskTile
+            return diskTile
+        }
 
         guard let url = URL(string: "https://elevation-tiles-prod.s3.amazonaws.com/terrarium/\(zoom)/\(x)/\(y).png") else {
             throw TerrainDataError.invalidResponse
@@ -195,6 +200,7 @@ actor TerrainTileLoader {
             throw TerrainDataError.invalidResponse
         }
 
+        DiskDataCache.store(data, forKey: key, namespace: "elevation-tiles")
         let tile = try TilePixels(data: data)
         if tileCache.count > 90 {
             tileCache.removeAll(keepingCapacity: true)
@@ -208,6 +214,7 @@ actor TerrainImageryLoader {
     static let shared = TerrainImageryLoader()
 
     private var cache: [String: UIImage] = [:]
+    private var imageTileCache: [String: UIImage] = [:]
     private let session = URLSession.shared
 
     func texture(tileX0: Int, tileY0: Int, tileCount: Int, zoom: Int) async throws -> UIImage {
@@ -255,6 +262,16 @@ actor TerrainImageryLoader {
     }
 
     private func imageTile(zoom: Int, x: Int, y: Int) async throws -> UIImage {
+        let key = "\(zoom)/\(x)/\(y)"
+        if let cached = imageTileCache[key] {
+            return cached
+        }
+        if let diskData = DiskDataCache.data(forKey: key, namespace: "imagery-tiles"),
+           let diskImage = UIImage(data: diskData) {
+            imageTileCache[key] = diskImage
+            return diskImage
+        }
+
         guard let url = URL(string: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/\(zoom)/\(y)/\(x)") else {
             throw TerrainDataError.invalidResponse
         }
@@ -262,6 +279,11 @@ actor TerrainImageryLoader {
         guard let httpResponse = response as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode), let image = UIImage(data: data) else {
             throw TerrainDataError.invalidTile
         }
+        DiskDataCache.store(data, forKey: key, namespace: "imagery-tiles")
+        if imageTileCache.count > 140 {
+            imageTileCache.removeAll(keepingCapacity: true)
+        }
+        imageTileCache[key] = image
         return image
     }
 }

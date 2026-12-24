@@ -13,17 +13,17 @@ Peak Scout uses public data sources that can be loaded directly by a native app.
 (red * 256 + green + blue / 256) - 32768
 ```
 
-The app stitches a 3×3 tile matrix around the selected area, bilinearly samples it into a mesh grid, and caches decoded tiles in memory.
+The app stitches a tile matrix around the selected area, bilinearly samples it into a mesh grid, keeps a bounded decoded-tile memory cache, and persists downloaded tiles in an on-device disk cache for repeat/offline use.
 
 Attribution and source lineage: <https://github.com/tilezen/joerd/blob/master/docs/attribution.md>
 
 ## Trails
 
 **Source:** OpenStreetMap  
-**Endpoint:** `https://overpass-api.de/api/interpreter`  
+**Endpoint:** `https://overpass.nextgis.com/api/interpreter`
 **Query:** hiking-oriented ways such as `highway=path`, `footway`, `track`, `bridleway`, and `steps`, plus hiking routes where present.
 
-Trail metadata uses OSM tags including `name`, `sac_scale`, `surface`, and `trail_visibility`. OSM data is © OpenStreetMap contributors and available under ODbL.
+Trail metadata uses OSM tags including `name`, `sac_scale`, `surface`, and `trail_visibility`. Responses are cached on device as an offline fallback. OSM data is © OpenStreetMap contributors and available under ODbL. Public Overpass infrastructure is best-effort; a production app should use a paid/self-hosted endpoint or preprocessed regional trail extracts.
 
 ## Imagery
 

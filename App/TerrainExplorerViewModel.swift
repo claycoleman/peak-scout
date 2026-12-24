@@ -338,9 +338,30 @@ final class TerrainExplorerViewModel: ObservableObject {
             routeWaypoints.append(RouteWaypoint(coordinate: inspection.coordinate))
             statusMessage = "Added waypoint \(routeWaypoints.count)"
             positionRevision += 1
+        } else if let trail = nearestTrail(to: inspection.coordinate, maximumDistanceMeters: 45) {
+            selectedTrailID = trail.id
+            analyzeTrail(trail)
         } else {
             inspect(inspection)
         }
+    }
+
+    private func nearestTrail(to coordinate: CLLocationCoordinate2D, maximumDistanceMeters: Double) -> Trail? {
+        var best: (trail: Trail, distance: Double)?
+        for trail in trails {
+            guard trail.points.count > 1 else { continue }
+            for index in 1..<trail.points.count {
+                let distance = GeoMath.distanceMeters(
+                    from: coordinate,
+                    toSegmentStart: trail.points[index - 1].coordinate,
+                    end: trail.points[index].coordinate
+                )
+                if distance < (best?.distance ?? maximumDistanceMeters) {
+                    best = (trail, distance)
+                }
+            }
+        }
+        return best?.trail
     }
 
     func toggleRouteBuilder() {

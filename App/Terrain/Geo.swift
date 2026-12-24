@@ -1,5 +1,6 @@
 import Foundation
 import CoreLocation
+import simd
 
 enum GeoMath {
     static let tileSize: Double = 256
@@ -55,6 +56,29 @@ enum GeoMath {
         let deltaLambda = (end.longitude - start.longitude) * .pi / 180
         let a = sin(deltaPhi / 2) * sin(deltaPhi / 2) + cos(phi1) * cos(phi2) * sin(deltaLambda / 2) * sin(deltaLambda / 2)
         return 2 * earthRadiusMeters * atan2(sqrt(a), sqrt(1 - a))
+    }
+
+    static func distanceMeters(from point: CLLocationCoordinate2D, toSegmentStart start: CLLocationCoordinate2D, end: CLLocationCoordinate2D) -> Double {
+        let metersPerDegreeLatitude = 111_132.954
+        let metersPerDegreeLongitude = metersPerDegreeLatitude * cos(point.latitude * .pi / 180)
+
+        func planar(_ coordinate: CLLocationCoordinate2D) -> SIMD2<Double> {
+            SIMD2(
+                (coordinate.longitude - point.longitude) * metersPerDegreeLongitude,
+                (coordinate.latitude - point.latitude) * metersPerDegreeLatitude
+            )
+        }
+
+        let a = planar(start)
+        let b = planar(end)
+        let segment = b - a
+        let lengthSquared = simd_length_squared(segment)
+        guard lengthSquared > 0.0001 else {
+            return simd_length(a)
+        }
+        let amount = max(0, min(1, -simd_dot(a, segment) / lengthSquared))
+        let closest = a + segment * amount
+        return simd_length(closest)
     }
 }
 
