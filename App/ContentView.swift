@@ -26,7 +26,8 @@ struct ContentView: View {
                 recenteringEnabled: !viewModel.isRouteBuilderActive,
                 onInspect: viewModel.handleTerrainTap,
                 onRecenter: viewModel.recenterTerrain,
-                onPrefetch: viewModel.prefetchTerrain
+                onPrefetch: viewModel.prefetchTerrain,
+                onLevelOfDetail: viewModel.recenterTerrainWithZoom
             )
             .ignoresSafeArea()
 

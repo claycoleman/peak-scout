@@ -21,9 +21,10 @@ struct TerrainSceneView: UIViewRepresentable {
     let onInspect: (TerrainInspection) -> Void
     let onRecenter: (CLLocationCoordinate2D) -> Void
     let onPrefetch: (CLLocationCoordinate2D) -> Void
+    let onLevelOfDetail: (CLLocationCoordinate2D, Int) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onInspect: onInspect, onRecenter: onRecenter, onPrefetch: onPrefetch)
+        Coordinator(onInspect: onInspect, onRecenter: onRecenter, onPrefetch: onPrefetch, onLevelOfDetail: onLevelOfDetail)
     }
 
     func makeUIView(context: Context) -> SCNView {
@@ -105,6 +106,7 @@ struct TerrainSceneView: UIViewRepresentable {
         var onInspect: (TerrainInspection) -> Void
         var onRecenter: (CLLocationCoordinate2D) -> Void
         var onPrefetch: (CLLocationCoordinate2D) -> Void
+        var onLevelOfDetail: (CLLocationCoordinate2D, Int) -> Void
         var recenteringEnabled = true
 
         private let contentNode = SCNNode()
@@ -118,11 +120,14 @@ struct TerrainSceneView: UIViewRepresentable {
         private var cameraElevationAngle = atan2(67.0, 96.0)
         private var pendingRecenterCoordinate: CLLocationCoordinate2D?
         private var recenterTriggerTarget = SIMD3<Float>(0, 0, 0)
+        private var renderedMetersToWorldUnits: Double?
+        private var lastDetailRequestTime: TimeInterval = 0
 
-        init(onInspect: @escaping (TerrainInspection) -> Void, onRecenter: @escaping (CLLocationCoordinate2D) -> Void, onPrefetch: @escaping (CLLocationCoordinate2D) -> Void) {
+        init(onInspect: @escaping (TerrainInspection) -> Void, onRecenter: @escaping (CLLocationCoordinate2D) -> Void, onPrefetch: @escaping (CLLocationCoordinate2D) -> Void, onLevelOfDetail: @escaping (CLLocationCoordinate2D, Int) -> Void) {
             self.onInspect = onInspect
             self.onRecenter = onRecenter
             self.onPrefetch = onPrefetch
+            self.onLevelOfDetail = onLevelOfDetail
         }
 
         func configureSceneIfNeeded() {
@@ -267,11 +272,40 @@ struct TerrainSceneView: UIViewRepresentable {
         }
 
         @objc func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
-            guard recognizer.state == .changed else { return }
-            cameraDistance /= Double(recognizer.scale)
-            cameraDistance = min(190, max(42, cameraDistance))
-            recognizer.scale = 1
-            applyCamera()
+            guard recognizer.state == .changed || recognizer.state == .ended else { return }
+            if recognizer.state == .changed {
+                cameraDistance /= Double(recognizer.scale)
+                cameraDistance = min(400, max(18, cameraDistance))
+                recognizer.scale = 1
+                applyCamera()
+            }
+            requestLevelOfDetailIfNeeded()
+        }
+
+        private func desiredZoomLevel(for patch: TerrainPatch) -> Int {
+            let viewMeters = cameraDistance / patch.metersToWorldUnits
+            switch viewMeters {
+            case ..<3_000: return 15
+            case ..<11_000: return 14
+            case ..<32_000: return 13
+            case ..<60_000: return 12
+            default: return 11
+            }
+        }
+
+        private func requestLevelOfDetailIfNeeded() {
+            guard recenteringEnabled, let patch = currentPatch else { return }
+            let desired = desiredZoomLevel(for: patch)
+            guard desired != patch.zoom else { return }
+            let now = Date().timeIntervalSince1970
+            guard now - lastDetailRequestTime > 2 else { return }
+            lastDetailRequestTime = now
+            let uv = patch.normalizedUV(forSceneX: cameraTarget.x, z: cameraTarget.z)
+            guard uv.x > 0.02, uv.x < 0.98, uv.y > 0.02, uv.y < 0.98 else { return }
+            let coordinate = patch.coordinate(forNormalizedUV: uv)
+            pendingRecenterCoordinate = coordinate
+            recenterTriggerTarget = cameraTarget
+            onLevelOfDetail(coordinate, desired)
         }
 
         @objc func handleRotation(_ recognizer: UIRotationGestureRecognizer) {
@@ -321,6 +355,11 @@ struct TerrainSceneView: UIViewRepresentable {
                     cameraTarget = SIMD3<Float>(0, 0, 0)
                 }
                 self.pendingRecenterCoordinate = nil
+                if let previousScale = renderedMetersToWorldUnits, previousScale != patch.metersToWorldUnits {
+                    cameraDistance *= previousScale / patch.metersToWorldUnits
+                    cameraDistance = min(400, max(18, cameraDistance))
+                }
+                renderedMetersToWorldUnits = patch.metersToWorldUnits
                 applyCamera()
             }
 
