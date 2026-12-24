@@ -14,6 +14,8 @@ targets:
     platform: iOS
     sources:
       - path: App
+      - path: App/Resources/sample-mist-trail.gpx
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.claycoleman.peakscout

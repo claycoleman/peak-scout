@@ -57,6 +57,11 @@ struct ContentView: View {
         .task {
             await viewModel.loadInitial()
         }
+        .onChange(of: viewModel.sheetRevealRequest) { _, _ in
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                sheetCollapsed = false
+            }
+        }
         .fileImporter(
             isPresented: $showRouteImporter,
             allowedContentTypes: routeImportTypes,

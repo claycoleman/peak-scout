@@ -49,6 +49,7 @@ final class TerrainExplorerViewModel: ObservableObject {
     @Published private(set) var sceneRevision = 0
     @Published private(set) var positionRevision = 0
     @Published private(set) var cameraResetRevision = 0
+    @Published private(set) var sheetRevealRequest = 0
 
     let locationService = LocationService()
     let presets = [
@@ -91,7 +92,7 @@ final class TerrainExplorerViewModel: ObservableObject {
     }
 
     @discardableResult
-    func load(center: CLLocationCoordinate2D, name: String, zoom: Int = 12, radius: Int = 1, preserveImportedRoute: Bool = false) async -> Bool {
+    func load(center: CLLocationCoordinate2D, name: String, zoom: Int = 13, radius: Int = 1, gridSize: Int = 177, preserveImportedRoute: Bool = false) async -> Bool {
         loadGeneration += 1
         let generation = loadGeneration
         isLoading = true
@@ -108,7 +109,7 @@ final class TerrainExplorerViewModel: ObservableObject {
         }
 
         do {
-            let loadedPatch = try await TerrainTileLoader.shared.loadPatch(center: center, zoom: zoom, radius: radius)
+            let loadedPatch = try await TerrainTileLoader.shared.loadPatch(center: center, zoom: zoom, radius: radius, gridSize: gridSize)
             guard generation == loadGeneration else { return false }
             patch = loadedPatch
             reanalyzeRoute()
@@ -212,6 +213,7 @@ final class TerrainExplorerViewModel: ObservableObject {
             name: route.name,
             zoom: configuration.zoom,
             radius: configuration.radius,
+            gridSize: configuration.gridSize,
             preserveImportedRoute: true
         )
         guard loaded else { return }
@@ -266,6 +268,7 @@ final class TerrainExplorerViewModel: ObservableObject {
         sceneRevision += 1
         positionRevision += 1
         currentRouteExportURL = try? GPXExporter.writeFile(for: route)
+        sheetRevealRequest += 1
         statusMessage = status
     }
 
@@ -277,18 +280,20 @@ final class TerrainExplorerViewModel: ObservableObject {
         routeProfile = RouteAnalyzer.analyze(route: importedRoute, patch: patch, mode: analysisMode)
     }
 
-    private func terrainConfiguration(forRouteSpan spanMeters: Double) -> (zoom: Int, radius: Int) {
+    private func terrainConfiguration(forRouteSpan spanMeters: Double) -> (zoom: Int, radius: Int, gridSize: Int) {
         switch spanMeters {
+        case ..<5_000:
+            return (14, 1, 177)
         case ..<10_000:
-            return (13, 1)
+            return (13, 1, 177)
         case ..<22_000:
-            return (12, 1)
+            return (13, 2, 177)
         case ..<42_000:
-            return (12, 2)
+            return (12, 2, 161)
         case ..<75_000:
-            return (11, 2)
+            return (11, 2, 145)
         default:
-            return (10, 2)
+            return (10, 2, 129)
         }
     }
 

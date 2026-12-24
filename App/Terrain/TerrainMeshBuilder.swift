@@ -7,19 +7,22 @@ import simd
 enum TerrainMeshBuilder {
     static func makeTerrainNode(patch: TerrainPatch, imagery: UIImage?) -> SCNNode {
         let gridSize = patch.gridSize
+        let marginCells = max(10, gridSize / 7)
+        let meshGridSize = gridSize + marginCells * 2
+        let uvStep = 1.0 / Double(gridSize - 1)
         var vertices = [SCNVector3]()
         var positions = [SIMD3<Float>]()
         var textureCoordinates = [CGPoint]()
         var indices = [UInt32]()
 
-        vertices.reserveCapacity(gridSize * gridSize)
-        positions.reserveCapacity(gridSize * gridSize)
-        textureCoordinates.reserveCapacity(gridSize * gridSize)
+        vertices.reserveCapacity(meshGridSize * meshGridSize)
+        positions.reserveCapacity(meshGridSize * meshGridSize)
+        textureCoordinates.reserveCapacity(meshGridSize * meshGridSize)
 
-        for row in 0..<gridSize {
-            let v = Double(row) / Double(gridSize - 1)
-            for column in 0..<gridSize {
-                let u = Double(column) / Double(gridSize - 1)
+        for row in 0..<meshGridSize {
+            let v = (Double(row) - Double(marginCells)) * uvStep
+            for column in 0..<meshGridSize {
+                let u = (Double(column) - Double(marginCells)) * uvStep
                 let position = patch.scenePosition(forNormalizedUV: SIMD2(u, v))
                 positions.append(position)
                 vertices.append(SCNVector3(position.x, position.y, position.z))
@@ -27,12 +30,16 @@ enum TerrainMeshBuilder {
             }
         }
 
-        for row in 0..<(gridSize - 1) {
-            for column in 0..<(gridSize - 1) {
-                let a = patch.index(row: row, column: column)
-                let b = patch.index(row: row + 1, column: column)
-                let c = patch.index(row: row, column: column + 1)
-                let d = patch.index(row: row + 1, column: column + 1)
+        func meshIndex(row: Int, column: Int) -> Int {
+            row * meshGridSize + column
+        }
+
+        for row in 0..<(meshGridSize - 1) {
+            for column in 0..<(meshGridSize - 1) {
+                let a = meshIndex(row: row, column: column)
+                let b = meshIndex(row: row + 1, column: column)
+                let c = meshIndex(row: row, column: column + 1)
+                let d = meshIndex(row: row + 1, column: column + 1)
                 indices.append(contentsOf: [UInt32(a), UInt32(b), UInt32(c), UInt32(c), UInt32(b), UInt32(d)])
             }
         }
@@ -54,7 +61,13 @@ enum TerrainMeshBuilder {
         }
 
         let colors = positions.indices.map { index -> SCNVector3 in
-            let elevation = patch.elevations[index]
+            let row = index / meshGridSize
+            let column = index % meshGridSize
+            let uv = SIMD2(
+                (Double(column) - Double(marginCells)) * uvStep,
+                (Double(row) - Double(marginCells)) * uvStep
+            )
+            let elevation = patch.elevation(atNormalizedUV: uv)
             let normalizedElevation = patch.reliefMeters > 1 ? Double((elevation - patch.minimumElevation) / patch.reliefMeters) : 0
             let normalY = max(0, min(1, Double(normalAccumulators[index].y / max(simd_length(normalAccumulators[index]), 0.0001))))
             return terrainColor(normalizedElevation: normalizedElevation, light: normalY)
@@ -76,6 +89,8 @@ enum TerrainMeshBuilder {
         material.roughness.contents = NSNumber(value: 0.92)
         material.metalness.contents = NSNumber(value: 0)
         material.diffuse.contents = imagery ?? UIColor.white
+        material.diffuse.wrapS = .clamp
+        material.diffuse.wrapT = .clamp
         material.isDoubleSided = true
         geometry.materials = [material]
 

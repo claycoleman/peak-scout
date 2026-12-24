@@ -28,7 +28,7 @@ struct TerrainSceneView: UIViewRepresentable {
         view.scene = context.coordinator.scene
         view.allowsCameraControl = true
         view.autoenablesDefaultLighting = false
-        view.backgroundColor = UIColor(red: 0.025, green: 0.07, blue: 0.055, alpha: 1)
+        view.backgroundColor = UIColor(red: 0.48, green: 0.69, blue: 0.90, alpha: 1)
         view.antialiasingMode = .multisampling4X
         view.preferredFramesPerSecond = 60
         view.isPlaying = true
@@ -93,10 +93,10 @@ struct TerrainSceneView: UIViewRepresentable {
             guard !configured else { return }
             configured = true
 
-            scene.background.contents = UIColor(red: 0.025, green: 0.07, blue: 0.055, alpha: 1)
-            scene.fogStartDistance = 135
-            scene.fogEndDistance = 260
-            scene.fogColor = UIColor(red: 0.025, green: 0.07, blue: 0.055, alpha: 1)
+            scene.background.contents = AtmosphereTexture.sky
+            scene.fogStartDistance = 96
+            scene.fogEndDistance = 220
+            scene.fogColor = UIColor(red: 0.76, green: 0.86, blue: 0.94, alpha: 1)
 
             targetNode.position = SCNVector3(0, 0, 0)
             scene.rootNode.addChildNode(targetNode)
@@ -250,4 +250,44 @@ struct TerrainSceneView: UIViewRepresentable {
         private var currentPatch: TerrainPatch?
 
     }
+}
+
+private enum AtmosphereTexture {
+    static let sky: UIImage = {
+        let size = CGSize(width: 1024, height: 1024)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { context in
+            let colors = [
+                UIColor(red: 0.16, green: 0.43, blue: 0.84, alpha: 1).cgColor,
+                UIColor(red: 0.43, green: 0.69, blue: 0.94, alpha: 1).cgColor,
+                UIColor(red: 0.80, green: 0.90, blue: 0.98, alpha: 1).cgColor,
+                UIColor(red: 0.93, green: 0.96, blue: 0.98, alpha: 1).cgColor
+            ] as CFArray
+            let locations: [CGFloat] = [0, 0.42, 0.76, 1]
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: locations) {
+                context.cgContext.drawLinearGradient(
+                    gradient,
+                    start: CGPoint(x: size.width / 2, y: 0),
+                    end: CGPoint(x: size.width / 2, y: size.height),
+                    options: []
+                )
+            }
+
+            let sunCenter = CGPoint(x: size.width * 0.72, y: size.height * 0.18)
+            let glowColors = [
+                UIColor(red: 1, green: 0.96, blue: 0.76, alpha: 0.55).cgColor,
+                UIColor(red: 1, green: 0.96, blue: 0.76, alpha: 0).cgColor
+            ] as CFArray
+            if let glow = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: glowColors, locations: [0, 1]) {
+                context.cgContext.drawRadialGradient(
+                    glow,
+                    startCenter: sunCenter,
+                    startRadius: 0,
+                    endCenter: sunCenter,
+                    endRadius: size.width * 0.33,
+                    options: []
+                )
+            }
+        }
+    }()
 }

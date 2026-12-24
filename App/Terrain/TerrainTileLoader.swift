@@ -243,7 +243,9 @@ actor TerrainImageryLoader {
 
         let tileSide = Int(GeoMath.tileSize)
         let size = CGSize(width: tileCount * tileSide, height: tileCount * tileSide)
-        let renderer = UIGraphicsImageRenderer(size: size)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let texture = renderer.image { _ in
             for row in 0..<tileCount {
                 for column in 0..<tileCount {
