@@ -7,8 +7,10 @@ struct TerrainSceneView: UIViewRepresentable {
     let patch: TerrainPatch?
     let imagery: UIImage?
     let trails: [Trail]
+    let importedRoute: ImportedRoute?
     let selectedTrailID: String?
     let userCoordinate: CLLocationCoordinate2D?
+    let routeFocusCoordinate: CLLocationCoordinate2D?
     let trackedCoordinates: [CLLocationCoordinate2D]
     let inspection: TerrainInspection?
     let sceneRevision: Int
@@ -43,8 +45,10 @@ struct TerrainSceneView: UIViewRepresentable {
                 patch: patch,
                 imagery: imagery,
                 trails: trails,
+                importedRoute: importedRoute,
                 selectedTrailID: selectedTrailID,
                 userCoordinate: userCoordinate,
+                routeFocusCoordinate: routeFocusCoordinate,
                 trackedCoordinates: trackedCoordinates,
                 inspection: inspection
             )
@@ -54,6 +58,7 @@ struct TerrainSceneView: UIViewRepresentable {
             context.coordinator.rebuildPositionNodes(
                 patch: patch,
                 userCoordinate: userCoordinate,
+                routeFocusCoordinate: routeFocusCoordinate,
                 trackedCoordinates: trackedCoordinates
             )
         }
@@ -122,8 +127,10 @@ struct TerrainSceneView: UIViewRepresentable {
             patch: TerrainPatch?,
             imagery: UIImage?,
             trails: [Trail],
+            importedRoute: ImportedRoute?,
             selectedTrailID: String?,
             userCoordinate: CLLocationCoordinate2D?,
+            routeFocusCoordinate: CLLocationCoordinate2D?,
             trackedCoordinates: [CLLocationCoordinate2D],
             inspection: TerrainInspection?
         ) {
@@ -141,7 +148,11 @@ struct TerrainSceneView: UIViewRepresentable {
             let trailsNode = TerrainMeshBuilder.makeTrailsNode(patch: patch, trails: trails, selectedTrailID: selectedTrailID)
             contentNode.addChildNode(trailsNode)
 
-            rebuildPositionNodes(patch: patch, userCoordinate: userCoordinate, trackedCoordinates: trackedCoordinates)
+            if let importedRoute {
+                contentNode.addChildNode(TerrainMeshBuilder.makeImportedRouteNode(patch: patch, route: importedRoute))
+            }
+
+            rebuildPositionNodes(patch: patch, userCoordinate: userCoordinate, routeFocusCoordinate: routeFocusCoordinate, trackedCoordinates: trackedCoordinates)
 
             if let inspection, let position = patch.scenePosition(for: inspection.coordinate) {
                 let marker = TerrainMeshBuilder.makeMarker(color: UIColor.systemOrange, radius: 0.58)
@@ -183,6 +194,7 @@ struct TerrainSceneView: UIViewRepresentable {
         func rebuildPositionNodes(
             patch: TerrainPatch?,
             userCoordinate: CLLocationCoordinate2D?,
+            routeFocusCoordinate: CLLocationCoordinate2D?,
             trackedCoordinates: [CLLocationCoordinate2D]
         ) {
             contentNode.childNodes.filter { $0.name == "positions" }.forEach { $0.removeFromParentNode() }
@@ -192,6 +204,11 @@ struct TerrainSceneView: UIViewRepresentable {
             container.name = "positions"
             if !trackedCoordinates.isEmpty {
                 container.addChildNode(TerrainMeshBuilder.makeTrackedRouteNode(patch: patch, coordinates: trackedCoordinates))
+            }
+            if let routeFocusCoordinate, let position = patch.scenePosition(for: routeFocusCoordinate) {
+                let marker = TerrainMeshBuilder.makeMarker(color: UIColor.systemBlue, radius: 0.62)
+                marker.position = SCNVector3(position.x, position.y + 0.58, position.z)
+                container.addChildNode(marker)
             }
             if let userCoordinate, let position = patch.scenePosition(for: userCoordinate) {
                 let marker = TerrainMeshBuilder.makeMarker(color: UIColor.systemBlue, radius: 0.7)

@@ -1,9 +1,11 @@
 import SwiftUI
 import CoreLocation
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var viewModel = TerrainExplorerViewModel()
     @State private var sheetCollapsed = false
+    @State private var showRouteImporter = false
 
     var body: some View {
         ZStack {
@@ -11,8 +13,10 @@ struct ContentView: View {
                 patch: viewModel.patch,
                 imagery: viewModel.imagery,
                 trails: viewModel.trails,
+                importedRoute: viewModel.importedRoute,
                 selectedTrailID: viewModel.selectedTrailID,
                 userCoordinate: viewModel.locationService.currentCoordinate,
+                routeFocusCoordinate: viewModel.routeFocusCoordinate,
                 trackedCoordinates: viewModel.trackedCoordinates,
                 inspection: viewModel.inspection,
                 sceneRevision: viewModel.sceneRevision,
@@ -39,7 +43,7 @@ struct ContentView: View {
 
                 Spacer()
 
-                BottomSheet(viewModel: viewModel, isCollapsed: $sheetCollapsed)
+                BottomSheet(viewModel: viewModel, isCollapsed: $sheetCollapsed, showRouteImporter: $showRouteImporter)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 8)
             }
@@ -51,6 +55,26 @@ struct ContentView: View {
         .task {
             await viewModel.loadInitial()
         }
+        .fileImporter(
+            isPresented: $showRouteImporter,
+            allowedContentTypes: routeImportTypes,
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first {
+                    Task {
+                        await viewModel.importRoute(from: url)
+                    }
+                }
+            case .failure(let error):
+                viewModel.statusMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private var routeImportTypes: [UTType] {
+        [UTType(filenameExtension: "gpx"), UTType(filenameExtension: "tcx"), .xml].compactMap { $0 }
     }
 }
 
@@ -197,6 +221,7 @@ private struct ControlButton: View {
 private struct BottomSheet: View {
     @ObservedObject var viewModel: TerrainExplorerViewModel
     @Binding var isCollapsed: Bool
+    @Binding var showRouteImporter: Bool
 
     private let columns = [
         GridItem(.flexible(), spacing: 8),
@@ -241,6 +266,15 @@ private struct BottomSheet: View {
                     VStack(alignment: .leading, spacing: 15) {
                         header
                         stats
+                        RouteImportSection(viewModel: viewModel, showImporter: $showRouteImporter)
+                        if let profile = viewModel.routeProfile {
+                            ElevationProfileView(
+                                profile: profile,
+                                focusDistanceMeters: viewModel.profileFocusDistanceMeters,
+                                analysisMode: $viewModel.analysisMode,
+                                onScrub: viewModel.scrubRouteProfile
+                            )
+                        }
                         if let inspection = viewModel.inspection {
                             InspectionCard(inspection: inspection)
                         }
@@ -251,7 +285,7 @@ private struct BottomSheet: View {
                     .padding(.horizontal, 17)
                     .padding(.bottom, 16)
                 }
-                .frame(maxHeight: 390)
+                .frame(maxHeight: 500)
             }
         }
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -329,6 +363,71 @@ private struct BottomSheet: View {
             .font(.system(size: 9))
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct RouteImportSection: View {
+    @ObservedObject var viewModel: TerrainExplorerViewModel
+    @Binding var showImporter: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("Imported route")
+                    .font(.headline)
+                Spacer()
+                Button("Sample") {
+                    Task {
+                        await viewModel.loadSampleRoute()
+                    }
+                }
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+                Button {
+                    showImporter = true
+                } label: {
+                    Label("Import", systemImage: "square.and.arrow.down")
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 7)
+                        .background(Color.green.opacity(0.2), in: Capsule())
+                        .foregroundStyle(.green)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let route = viewModel.importedRoute {
+                HStack(spacing: 10) {
+                    Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(route.name)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        Text("\(route.points.count) points • \(route.sourceFilename)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button("Clear") {
+                        viewModel.clearImportedRoute()
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            } else {
+                Text("Import a GPX or TCX file exported from AllTrails, Gaia, CalTopo, Garmin, or another hiking app. Peak Scout centers the terrain on it and builds its elevation analysis.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            }
+        }
     }
 }
 

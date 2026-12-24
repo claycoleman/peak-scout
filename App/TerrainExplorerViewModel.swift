@@ -32,6 +32,13 @@ final class TerrainExplorerViewModel: ObservableObject {
     @Published var searchResults: [PlaceSearchResult] = []
     @Published private(set) var placeName = "Yosemite Valley"
     @Published private(set) var inspection: TerrainInspection?
+    @Published private(set) var importedRoute: ImportedRoute?
+    @Published private(set) var routeProfile: RouteProfile?
+    @Published var analysisMode: ElevationAnalysisMode = .meaningful {
+        didSet { reanalyzeRoute() }
+    }
+    @Published private(set) var profileFocusDistanceMeters: Double = 0
+    @Published private(set) var routeFocusCoordinate: CLLocationCoordinate2D?
     @Published var usesImagery = true
     @Published private(set) var sceneRevision = 0
     @Published private(set) var positionRevision = 0
@@ -74,7 +81,7 @@ final class TerrainExplorerViewModel: ObservableObject {
         }
     }
 
-    func load(center: CLLocationCoordinate2D, name: String) async {
+    func load(center: CLLocationCoordinate2D, name: String, zoom: Int = 12, radius: Int = 1, preserveImportedRoute: Bool = false) async {
         loadGeneration += 1
         let generation = loadGeneration
         isLoading = true
@@ -82,11 +89,18 @@ final class TerrainExplorerViewModel: ObservableObject {
         placeName = name
         inspection = nil
         selectedTrailID = nil
+        if !preserveImportedRoute {
+            importedRoute = nil
+            routeProfile = nil
+            routeFocusCoordinate = nil
+            profileFocusDistanceMeters = 0
+        }
 
         do {
-            let loadedPatch = try await TerrainTileLoader.shared.loadPatch(center: center)
+            let loadedPatch = try await TerrainTileLoader.shared.loadPatch(center: center, zoom: zoom, radius: radius)
             guard generation == loadGeneration else { return }
             patch = loadedPatch
+            reanalyzeRoute()
             trails = []
             imagery = nil
             sceneRevision += 1
@@ -121,6 +135,85 @@ final class TerrainExplorerViewModel: ObservableObject {
         }
 
         isLoading = false
+    }
+
+    func importRoute(from url: URL) async {
+        do {
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer {
+                if accessing {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+            let data = try Data(contentsOf: url)
+            let route = try RouteFileParser.parse(data: data, filename: url.lastPathComponent)
+            statusMessage = "Centering terrain on \(route.name)…"
+            let configuration = terrainConfiguration(forRouteSpan: route.horizontalSpanMeters)
+            await load(
+                center: route.center,
+                name: route.name,
+                zoom: configuration.zoom,
+                radius: configuration.radius,
+                preserveImportedRoute: true
+            )
+            importedRoute = route
+            reanalyzeRoute()
+            if let first = routeProfile?.points.first {
+                profileFocusDistanceMeters = first.distanceMeters
+                routeFocusCoordinate = first.coordinate
+            }
+            sceneRevision += 1
+            statusMessage = "Imported \(route.name)"
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    func loadSampleRoute() async {
+        guard let url = Bundle.main.url(forResource: "sample-mist-trail", withExtension: "gpx") else {
+            statusMessage = "The bundled sample route is missing"
+            return
+        }
+        await importRoute(from: url)
+    }
+
+    func clearImportedRoute() {
+        importedRoute = nil
+        routeProfile = nil
+        routeFocusCoordinate = nil
+        profileFocusDistanceMeters = 0
+        sceneRevision += 1
+    }
+
+    func scrubRouteProfile(to distanceMeters: Double) {
+        guard let profile = routeProfile else { return }
+        let clampedDistance = max(0, min(profile.totalDistanceMeters, distanceMeters))
+        profileFocusDistanceMeters = clampedDistance
+        routeFocusCoordinate = profile.point(atDistance: clampedDistance)?.coordinate
+        positionRevision += 1
+    }
+
+    private func reanalyzeRoute() {
+        guard let importedRoute, let patch else {
+            routeProfile = nil
+            return
+        }
+        routeProfile = RouteAnalyzer.analyze(route: importedRoute, patch: patch, mode: analysisMode)
+    }
+
+    private func terrainConfiguration(forRouteSpan spanMeters: Double) -> (zoom: Int, radius: Int) {
+        switch spanMeters {
+        case ..<10_000:
+            return (13, 1)
+        case ..<22_000:
+            return (12, 1)
+        case ..<42_000:
+            return (12, 2)
+        case ..<75_000:
+            return (11, 2)
+        default:
+            return (10, 2)
+        }
     }
 
     func performSearch() async {

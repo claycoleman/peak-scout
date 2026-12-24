@@ -32,7 +32,9 @@ struct TilePixels {
 
         width = cgImage.width
         height = cgImage.height
-        var decoded = [UInt8](repeating: 0, count: width * height * 4)
+        let decodedWidth = cgImage.width
+        let decodedHeight = cgImage.height
+        var decoded = [UInt8](repeating: 0, count: decodedWidth * decodedHeight * 4)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
 
@@ -40,16 +42,16 @@ struct TilePixels {
             guard let baseAddress = pointer.baseAddress,
                   let context = CGContext(
                     data: baseAddress,
-                    width: width,
-                    height: height,
+                    width: decodedWidth,
+                    height: decodedHeight,
                     bitsPerComponent: 8,
-                    bytesPerRow: width * 4,
+                    bytesPerRow: decodedWidth * 4,
                     space: colorSpace,
                     bitmapInfo: bitmapInfo
                   ) else {
                 throw TerrainDataError.invalidTile
             }
-            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: decodedWidth, height: decodedHeight))
         }
 
         bytes = decoded

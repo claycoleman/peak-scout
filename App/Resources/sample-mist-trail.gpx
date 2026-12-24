@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Peak Scout sample" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>Mist Trail Sample</name>
+    <desc>Approximate demonstration route for validating import and elevation analysis.</desc>
+    <trkseg>
+      <trkpt lat="37.731700" lon="-119.557800"><ele>1220</ele><time>2024-06-01T08:00:00Z</time></trkpt>
+      <trkpt lat="37.730760" lon="-119.557540"><ele>1231</ele><time>2024-06-01T08:01:00Z</time></trkpt>
+      <trkpt lat="37.729820" lon="-119.557280"><ele>1242</ele><time>2024-06-01T08:02:00Z</time></trkpt>
+      <trkpt lat="37.728880" lon="-119.557020"><ele>1253</ele><time>2024-06-01T08:03:00Z</time></trkpt>
+      <trkpt lat="37.727940" lon="-119.556760"><ele>1264</ele><time>2024-06-01T08:04:00Z</time></trkpt>
+      <trkpt lat="37.727000" lon="-119.556500"><ele>1275</ele><time>2024-06-01T08:05:00Z</time></trkpt>
+      <trkpt lat="37.727000" lon="-119.553900"><ele>1322</ele><time>2024-06-01T08:06:00Z</time></trkpt>
+      <trkpt lat="37.727000" lon="-119.551300"><ele>1369</ele><time>2024-06-01T08:07:00Z</time></trkpt>
+      <trkpt lat="37.727000" lon="-119.548700"><ele>1416</ele><time>2024-06-01T08:08:00Z</time></trkpt>
+      <trkpt lat="37.727000" lon="-119.546100"><ele>1463</ele><time>2024-06-01T08:09:00Z</time></trkpt>
+      <trkpt lat="37.727000" lon="-119.543500"><ele>1510</ele><time>2024-06-01T08:10:00Z</time></trkpt>
+      <trkpt lat="37.727800" lon="-119.542800"><ele>1556</ele><time>2024-06-01T08:11:00Z</time></trkpt>
+      <trkpt lat="37.728600" lon="-119.542100"><ele>1602</ele><time>2024-06-01T08:12:00Z</time></trkpt>
+      <trkpt lat="37.729400" lon="-119.541400"><ele>1648</ele><time>2024-06-01T08:13:00Z</time></trkpt>
+      <trkpt lat="37.730200" lon="-119.540700"><ele>1694</ele><time>2024-06-01T08:14:00Z</time></trkpt>
+      <trkpt lat="37.731000" lon="-119.540000"><ele>1740</ele><time>2024-06-01T08:15:00Z</time></trkpt>
+      <trkpt lat="37.729780" lon="-119.538580"><ele>1754</ele><time>2024-06-01T08:16:00Z</time></trkpt>
+      <trkpt lat="37.728560" lon="-119.537160"><ele>1768</ele><time>2024-06-01T08:17:00Z</time></trkpt>
+      <trkpt lat="37.727340" lon="-119.535740"><ele>1782</ele><time>2024-06-01T08:18:00Z</time></trkpt>
+      <trkpt lat="37.726120" lon="-119.534320"><ele>1796</ele><time>2024-06-01T08:19:00Z</time></trkpt>
+      <trkpt lat="37.724900" lon="-119.532900"><ele>1810</ele><time>2024-06-01T08:20:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

@@ -66,7 +66,7 @@ enum TerrainMeshBuilder {
             SCNGeometrySource(textureCoordinates: textureCoordinates)
         ]
         if imagery == nil {
-            sources.append(SCNGeometrySource(colors: colors))
+            sources.append(makeColorSource(colors: colors))
         }
 
         let element = SCNGeometryElement(indices: indices, primitiveType: .triangles)
@@ -112,7 +112,7 @@ enum TerrainMeshBuilder {
         }
 
         let geometry = SCNGeometry(
-            sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(colors: colors)],
+            sources: [SCNGeometrySource(vertices: vertices), makeColorSource(colors: colors)],
             elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
         )
         let material = SCNMaterial()
@@ -124,6 +124,51 @@ enum TerrainMeshBuilder {
         let node = SCNNode(geometry: geometry)
         node.name = "trails"
         return node
+    }
+
+    static func makeImportedRouteNode(patch: TerrainPatch, route: ImportedRoute) -> SCNNode {
+        var vertices = [SCNVector3]()
+        var colors = [SCNVector3]()
+        var indices = [Int]()
+
+        for segment in route.segments {
+            let positions = segment.compactMap { patch.scenePosition(for: $0.coordinate) }
+            appendRibbon(
+                points: positions,
+                color: SIMD4(1.0, 0.42, 0.18, 1),
+                width: 0.23,
+                heightOffset: 0.2,
+                vertices: &vertices,
+                colors: &colors,
+                indices: &indices
+            )
+        }
+
+        let container = SCNNode()
+        container.name = "imported-route"
+        guard !vertices.isEmpty else { return container }
+
+        let geometry = SCNGeometry(
+            sources: [SCNGeometrySource(vertices: vertices), makeColorSource(colors: colors)],
+            elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
+        )
+        let material = SCNMaterial()
+        material.lightingModel = .constant
+        material.isDoubleSided = true
+        geometry.materials = [material]
+        container.addChildNode(SCNNode(geometry: geometry))
+
+        if let start = route.segments.first?.first, let position = patch.scenePosition(for: start.coordinate) {
+            let marker = makeMarker(color: UIColor.systemGreen, radius: 0.52)
+            marker.position = SCNVector3(position.x, position.y + 0.48, position.z)
+            container.addChildNode(marker)
+        }
+        if let end = route.segments.last?.last, let position = patch.scenePosition(for: end.coordinate) {
+            let marker = makeMarker(color: UIColor.systemRed, radius: 0.52)
+            marker.position = SCNVector3(position.x, position.y + 0.48, position.z)
+            container.addChildNode(marker)
+        }
+        return container
     }
 
     static func makeTrackedRouteNode(patch: TerrainPatch, coordinates: [CLLocationCoordinate2D]) -> SCNNode {
@@ -143,7 +188,7 @@ enum TerrainMeshBuilder {
 
         guard !vertices.isEmpty else { return SCNNode() }
         let geometry = SCNGeometry(
-            sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(colors: colors)],
+            sources: [SCNGeometrySource(vertices: vertices), makeColorSource(colors: colors)],
             elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
         )
         let material = SCNMaterial()
@@ -234,6 +279,27 @@ enum TerrainMeshBuilder {
             let d = a + 3
             indices.append(contentsOf: [a, b, c, c, b, d])
         }
+    }
+
+    private static func makeColorSource(colors: [SCNVector3]) -> SCNGeometrySource {
+        var components = [Float]()
+        components.reserveCapacity(colors.count * 3)
+        for color in colors {
+            components.append(Float(color.x))
+            components.append(Float(color.y))
+            components.append(Float(color.z))
+        }
+        let data = components.withUnsafeBytes { Data($0) }
+        return SCNGeometrySource(
+            data: data,
+            semantic: .color,
+            vectorCount: colors.count,
+            usesFloatComponents: true,
+            componentsPerVector: 3,
+            bytesPerComponent: MemoryLayout<Float>.size,
+            dataOffset: 0,
+            dataStride: MemoryLayout<Float>.size * 3
+        )
     }
 
     private static func terrainColor(normalizedElevation: Double, light: Double) -> SCNVector3 {
