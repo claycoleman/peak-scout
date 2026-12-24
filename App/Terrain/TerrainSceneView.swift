@@ -15,6 +15,7 @@ struct TerrainSceneView: UIViewRepresentable {
     let inspection: TerrainInspection?
     let sceneRevision: Int
     let positionRevision: Int
+    let cameraResetRevision: Int
     let onInspect: (TerrainInspection) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -39,6 +40,10 @@ struct TerrainSceneView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: SCNView, context: Context) {
+        if cameraResetRevision != context.coordinator.lastCameraResetRevision {
+            context.coordinator.lastCameraResetRevision = cameraResetRevision
+            context.coordinator.resetCamera()
+        }
         if sceneRevision != context.coordinator.lastRevision {
             context.coordinator.lastRevision = sceneRevision
             context.coordinator.rebuildContent(
@@ -69,6 +74,7 @@ struct TerrainSceneView: UIViewRepresentable {
         weak var sceneView: SCNView?
         var lastRevision = -1
         var lastPositionRevision = -1
+        var lastCameraResetRevision = -1
         var onInspect: (TerrainInspection) -> Void
 
         private let contentNode = SCNNode()
@@ -121,6 +127,11 @@ struct TerrainSceneView: UIViewRepresentable {
             scene.rootNode.addChildNode(sunNode)
 
             scene.rootNode.addChildNode(contentNode)
+        }
+
+        func resetCamera() {
+            targetNode.position = SCNVector3(0, 0, 0)
+            cameraNode.position = SCNVector3(0, 67, 96)
         }
 
         func rebuildContent(

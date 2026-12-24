@@ -199,9 +199,9 @@ enum RouteAnalyzer {
             traveled += legDistance
         }
 
-        if let last = segment.last, let firstResult = result.last {
+        if let last = segment.last, let lastSample = result.last {
             let endDistance = startDistance + traveled
-            if endDistance - firstResult.distanceMeters > spacing * 0.25 {
+            if endDistance - lastSample.distanceMeters > 1 {
                 result.append(
                     RouteProfilePoint(
                         distanceMeters: endDistance,

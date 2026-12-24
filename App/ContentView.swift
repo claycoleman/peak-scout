@@ -21,6 +21,7 @@ struct ContentView: View {
                 inspection: viewModel.inspection,
                 sceneRevision: viewModel.sceneRevision,
                 positionRevision: viewModel.positionRevision,
+                cameraResetRevision: viewModel.cameraResetRevision,
                 onInspect: viewModel.inspect
             )
             .ignoresSafeArea()
@@ -187,6 +188,7 @@ private struct ControlStack: View {
     var body: some View {
         VStack(spacing: 8) {
             ControlButton(systemName: viewModel.usesImagery ? "photo.fill" : "photo", isActive: viewModel.usesImagery, action: viewModel.toggleImagery)
+            ControlButton(systemName: "arrow.counterclockwise", isActive: false, action: viewModel.resetCamera)
             ControlButton(systemName: "location.fill", isActive: false, action: viewModel.locateUser)
             ControlButton(
                 systemName: viewModel.locationService.isRecording ? "stop.circle.fill" : "record.circle",
@@ -473,28 +475,46 @@ private struct TrackingCard: View {
     @ObservedObject var viewModel: TerrainExplorerViewModel
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(viewModel.locationService.isRecording ? "Recording route" : "Route tracking")
-                    .font(.subheadline.weight(.bold))
-                HStack(spacing: 11) {
-                    Label(formattedMiles(viewModel.locationService.recordedDistanceMeters), systemImage: "point.topleft.down.curvedto.point.bottomright.up")
-                    Label(formattedFeet(Float(viewModel.locationService.recordedAscentMeters)), systemImage: "arrow.up.right")
-                    Label("\(viewModel.locationService.samples.count)", systemImage: "mappin")
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(viewModel.locationService.isRecording ? "Recording route" : "Route tracking")
+                        .font(.subheadline.weight(.bold))
+                    HStack(spacing: 11) {
+                        Label(formattedMiles(viewModel.locationService.recordedDistanceMeters), systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                        Label(formattedFeet(Float(viewModel.locationService.recordedAscentMeters)), systemImage: "arrow.up.right")
+                        Label("\(viewModel.locationService.samples.count)", systemImage: "mappin")
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                Spacer()
+                Button(viewModel.locationService.isRecording ? "Stop" : "Start") {
+                    viewModel.toggleRecording()
+                }
+                .font(.caption.weight(.bold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.green.opacity(0.2), in: Capsule())
+                .foregroundStyle(.green)
             }
-            Spacer()
-            Button(viewModel.locationService.isRecording ? "Stop" : "Start") {
-                viewModel.toggleRecording()
+
+            if viewModel.importedRoute != nil {
+                Toggle("Link to imported route", isOn: $viewModel.linksRecordingToImportedRoute)
+                    .font(.caption.weight(.semibold))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                if let status = viewModel.routeRecordingStatus() {
+                    Text("\(formattedMiles(status.distanceAlongMeters)) along route • \(formattedShortDistance(status.offRouteMeters)) off route")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else if viewModel.linksRecordingToImportedRoute {
+                    Text("Move within about 500 ft of the imported route to link progress.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .font(.caption.weight(.bold))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color.green.opacity(0.2), in: Capsule())
-            .foregroundStyle(.green)
         }
         .padding(11)
         .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
@@ -560,6 +580,10 @@ private struct LoadingOverlay: View {
 private func formattedFeet(_ meters: Float) -> String {
     let feet = Int((Double(meters) * 3.28084).rounded())
     return "\(feet.formatted()) ft"
+}
+
+private func formattedShortDistance(_ meters: Double) -> String {
+    "\(Int((meters * 3.28084).rounded()).formatted()) ft"
 }
 
 private func formattedMiles(_ meters: Double) -> String {

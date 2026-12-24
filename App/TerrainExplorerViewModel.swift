@@ -40,8 +40,10 @@ final class TerrainExplorerViewModel: ObservableObject {
     @Published private(set) var profileFocusDistanceMeters: Double = 0
     @Published private(set) var routeFocusCoordinate: CLLocationCoordinate2D?
     @Published var usesImagery = true
+    @Published var linksRecordingToImportedRoute = true
     @Published private(set) var sceneRevision = 0
     @Published private(set) var positionRevision = 0
+    @Published private(set) var cameraResetRevision = 0
 
     let locationService = LocationService()
     let presets = [
@@ -193,6 +195,27 @@ final class TerrainExplorerViewModel: ObservableObject {
         positionRevision += 1
     }
 
+    func routeRecordingStatus() -> (distanceAlongMeters: Double, offRouteMeters: Double)? {
+        guard linksRecordingToImportedRoute,
+              let coordinate = locationService.currentCoordinate,
+              let profile = routeProfile,
+              !profile.points.isEmpty else {
+            return nil
+        }
+
+        var nearest = profile.points[0]
+        var nearestDistance = Double.greatestFiniteMagnitude
+        for point in profile.points {
+            let distance = GeoMath.distanceMeters(from: coordinate, to: point.coordinate)
+            if distance < nearestDistance {
+                nearestDistance = distance
+                nearest = point
+            }
+        }
+        guard nearestDistance < 150 else { return nil }
+        return (nearest.distanceMeters, nearestDistance)
+    }
+
     private func reanalyzeRoute() {
         guard let importedRoute, let patch else {
             routeProfile = nil
@@ -259,6 +282,10 @@ final class TerrainExplorerViewModel: ObservableObject {
 
     func selectTrail(_ trail: Trail) {
         selectedTrailID = selectedTrailID == trail.id ? nil : trail.id
+    }
+
+    func resetCamera() {
+        cameraResetRevision += 1
     }
 
     func locateUser() {
