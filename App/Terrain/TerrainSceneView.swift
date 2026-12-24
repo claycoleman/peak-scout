@@ -350,9 +350,15 @@ struct TerrainSceneView: UIViewRepresentable {
             }
             if patch.id != renderedPatchID {
                 renderedPatchID = patch.id
+                let scaleRatio: Double
+                if let previousScale = renderedMetersToWorldUnits, previousScale != patch.metersToWorldUnits {
+                    scaleRatio = patch.metersToWorldUnits / previousScale
+                } else {
+                    scaleRatio = 1
+                }
                 if let pendingRecenterCoordinate,
                    let pendingUV = patch.normalizedUV(for: pendingRecenterCoordinate) {
-                    let drift = cameraTarget - recenterTriggerTarget
+                    let drift = (cameraTarget - recenterTriggerTarget) * Float(scaleRatio)
                     cameraTarget = SIMD3<Float>(
                         Float((pendingUV.x - 0.5) * patch.worldSize),
                         0,
@@ -362,8 +368,8 @@ struct TerrainSceneView: UIViewRepresentable {
                     cameraTarget = SIMD3<Float>(0, 0, 0)
                 }
                 self.pendingRecenterCoordinate = nil
-                if let previousScale = renderedMetersToWorldUnits, previousScale != patch.metersToWorldUnits {
-                    cameraDistance *= previousScale / patch.metersToWorldUnits
+                if scaleRatio != 1 {
+                    cameraDistance *= scaleRatio
                     cameraDistance = min(400, max(18, cameraDistance))
                 }
                 renderedMetersToWorldUnits = patch.metersToWorldUnits
