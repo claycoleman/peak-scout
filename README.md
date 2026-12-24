@@ -4,13 +4,18 @@ Native iPhone app for scouting hiking areas with interactive 3D terrain, mapped 
 
 ## Current prototype
 
-- Orbit, pan, pinch, and zoom around real 3D terrain rendered with SceneKit
+- Map-style camera: one-finger pan, pinch zoom, two-finger rotate and tilt, clamped above the horizon
+- Continuous terrain streaming: panning toward an edge prefetches neighboring elevation, imagery, and trails, then recenters seamlessly mid-pan
+- Zoom-dependent level of detail: pinching in reloads terrain at higher resolution (down to roughly 20 m per mesh vertex); pinching out widens coverage
 - Terrain elevation from worldwide Mapzen/Tilezen Terrarium tiles hosted on AWS Open Data, with bounded on-device caching
-- Optional satellite imagery draped over the terrain mesh
+- Optional satellite imagery draped over the terrain mesh; edges dissolve into atmospheric haze under a sunny sky dome
+- Named mountain peaks from OpenStreetMap rendered as floating billboard labels with elevations
+- Slope-shading mode color-codes terrain steepness for scouting strenuous sections
+- Offline area packs: download elevation, imagery, and trail data for the visible region, pinned against cache eviction for backcountry use
 - OpenStreetMap hiking paths fetched live through Overpass API, with tap-to-analyze elevation profiles
 - Place search through Apple MapKit local search
 - Tap terrain to inspect elevation, slope, and coordinates
-- GPS location display and foreground route recording
+- GPS location display, foreground route recording, north compass, and reopening where you left off
 - Yosemite, Rainier, Zion, Tetons, and Banff starting areas
 
 - Import GPX/TCX routes exported from AllTrails, Gaia, CalTopo, Garmin, or other hiking apps
