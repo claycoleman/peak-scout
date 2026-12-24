@@ -625,10 +625,12 @@ final class TerrainExplorerViewModel: ObservableObject {
                     jobs.append((zoom, tileX0 + dx, tileY0 + dy))
                 }
             }
-            let subCount = tileCount * 2
-            for dx in 0..<subCount {
-                for dy in 0..<subCount {
-                    jobs.append((zoom + 1, tileX0 * 2 + dx, tileY0 * 2 + dy))
+            if zoom < 15 {
+                let subCount = tileCount * 2
+                for dx in 0..<subCount {
+                    for dy in 0..<subCount {
+                        jobs.append((zoom + 1, tileX0 * 2 + dx, tileY0 * 2 + dy))
+                    }
                 }
             }
 
