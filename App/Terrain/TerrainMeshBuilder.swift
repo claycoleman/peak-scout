@@ -120,7 +120,7 @@ enum TerrainMeshBuilder {
             return cached
         }
 
-        let coreFraction = 1 / (1 + marginExtent * 2)
+        let coreFraction = CGFloat(1 / (1 + marginExtent * 2))
         let canvasSize = CGSize(
             width: imagery.size.width / coreFraction,
             height: imagery.size.height / coreFraction
