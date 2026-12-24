@@ -8,6 +8,7 @@ enum TerrainMeshBuilder {
     private static let marginExtent = 1.0
     private static let textureMarginExtent = 0.5
     private static let atmosphericTextureCache = NSCache<UIImage, UIImage>()
+    private static let opacityTextureCache = NSCache<UIImage, UIImage>()
 
     static func makeTerrainNode(patch: TerrainPatch, imagery: UIImage?) -> SCNNode {
         let gridSize = patch.gridSize
@@ -19,6 +20,7 @@ enum TerrainMeshBuilder {
         let uvAxisValues = marginOffsets.reversed().map { -$0 } + centralValues + marginOffsets.map { 1 + $0 }
         let meshGridSize = uvAxisValues.count
         let sceneImagery = imagery.map { atmosphericTexture(for: $0) }
+        let opacityMask = imagery.map { opacityTexture(for: $0) }
         var vertices = [SCNVector3]()
         var positions = [SIMD3<Float>]()
         var textureCoordinates = [CGPoint]()
@@ -105,6 +107,11 @@ enum TerrainMeshBuilder {
         material.roughness.contents = NSNumber(value: 0.92)
         material.metalness.contents = NSNumber(value: 0)
         material.diffuse.contents = sceneImagery ?? UIColor.white
+        if let opacityMask {
+            material.transparent.contents = opacityMask
+            material.transparent.wrapS = .clamp
+            material.transparent.wrapT = .clamp
+        }
         material.diffuse.wrapS = .clamp
         material.diffuse.wrapT = .clamp
         material.isDoubleSided = true
@@ -178,6 +185,56 @@ enum TerrainMeshBuilder {
             )
         }
         atmosphericTextureCache.setObject(texture, forKey: imagery)
+        return texture
+    }
+
+
+    private static func opacityTexture(for imagery: UIImage) -> UIImage {
+        if let cached = opacityTextureCache.object(forKey: imagery) {
+            return cached
+        }
+
+        let width = 512
+        let height = 512
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        let fadeWidth = Double(width) * 0.18
+        let fadeHeight = Double(height) * 0.18
+
+        for row in 0..<height {
+            let y = Double(row)
+            let alphaY = min(1, y / fadeHeight, Double(height - 1 - row) / fadeHeight)
+            for column in 0..<width {
+                let x = Double(column)
+                let alphaX = min(1, x / fadeWidth, Double(width - 1 - column) / fadeWidth)
+                let alpha = UInt8(max(0, min(alphaX, alphaY)) * 255)
+                let offset = (row * width + column) * 4
+                pixels[offset] = alpha
+                pixels[offset + 1] = alpha
+                pixels[offset + 2] = alpha
+                pixels[offset + 3] = alpha
+            }
+        }
+
+        let data = Data(pixels)
+        guard let provider = CGDataProvider(data: data as CFData),
+              let image = CGImage(
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: true,
+                intent: .defaultIntent
+              ) else {
+            return UIImage()
+        }
+
+        let texture = UIImage(cgImage: image)
+        opacityTextureCache.setObject(texture, forKey: imagery)
         return texture
     }
 

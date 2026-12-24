@@ -103,6 +103,7 @@ struct TerrainSceneView: UIViewRepresentable {
         private let contentNode = SCNNode()
         private let cameraNode = SCNNode()
         private let targetNode = SCNNode()
+        private let skyNode = SCNNode()
         private var configured = false
         private var cameraTarget = SIMD3<Float>(0, 0, 0)
         private var cameraDistance = 117.0
@@ -128,13 +129,27 @@ struct TerrainSceneView: UIViewRepresentable {
             let camera = SCNCamera()
             camera.fieldOfView = 54
             camera.zNear = 0.1
-            camera.zFar = 500
+            camera.zFar = 1_000
             cameraNode.camera = camera
             let lookAt = SCNLookAtConstraint(target: targetNode)
             lookAt.isGimbalLockEnabled = true
             cameraNode.constraints = [lookAt]
             scene.rootNode.addChildNode(cameraNode)
             sceneView?.pointOfView = cameraNode
+
+
+            let skySphere = SCNSphere(radius: 430)
+            skySphere.segmentCount = 64
+            let skyMaterial = SCNMaterial()
+            skyMaterial.lightingModel = .constant
+            skyMaterial.diffuse.contents = AtmosphereTexture.sky
+            skyMaterial.isDoubleSided = true
+            skyMaterial.writesToDepthBuffer = false
+            skySphere.materials = [skyMaterial]
+            skyNode.geometry = skySphere
+            skyNode.renderingOrder = -100
+            scene.rootNode.addChildNode(skyNode)
+
             applyCamera()
 
             let hemisphere = SCNLight()
@@ -172,6 +187,7 @@ struct TerrainSceneView: UIViewRepresentable {
                 cameraTarget.y + Float(sin(cameraElevationAngle) * cameraDistance),
                 cameraTarget.z + Float(horizontalDistance * cos(cameraAzimuth))
             )
+            skyNode.position = cameraNode.position
         }
 
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
