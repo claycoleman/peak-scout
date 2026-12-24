@@ -1,4 +1,5 @@
 import XCTest
+import CoreLocation
 @testable import PeakScout
 
 final class RouteImportTests: XCTestCase {
