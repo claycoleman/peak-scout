@@ -117,11 +117,13 @@ final class TerrainExplorerViewModel: ObservableObject {
     }
 
     @discardableResult
-    func load(center: CLLocationCoordinate2D, name: String, zoom: Int = 13, radius: Int = 2, gridSize: Int = 225, preserveImportedRoute: Bool = false) async -> Bool {
+    func load(center: CLLocationCoordinate2D, name: String, zoom: Int = 13, radius: Int = 2, gridSize: Int = 225, preserveImportedRoute: Bool = false, quiet: Bool = false) async -> Bool {
         loadGeneration += 1
         let generation = loadGeneration
         isLoading = true
-        statusMessage = "Loading terrain for \(name)…"
+        if !quiet {
+            statusMessage = "Loading terrain for \(name)…"
+        }
         placeName = name
         inspection = nil
         selectedTrailID = nil
@@ -164,7 +166,9 @@ final class TerrainExplorerViewModel: ObservableObject {
             peaks = []
             imagery = loadedImagery
             sceneRevision += 1
-            statusMessage = "Loading trails…"
+            if !quiet {
+                statusMessage = "Loading trails…"
+            }
 
             if let overpassResult = try? await trailResult, generation == loadGeneration {
                 trails = overpassResult.trails
@@ -173,7 +177,9 @@ final class TerrainExplorerViewModel: ObservableObject {
             }
 
             guard generation == loadGeneration else { return false }
-            statusMessage = trails.isEmpty ? "Terrain ready — no mapped trails found here" : "Terrain ready — \(trails.count) trails loaded"
+            if !quiet {
+                statusMessage = trails.isEmpty ? "Terrain ready — no mapped trails found here" : "Terrain ready — \(trails.count) trails loaded"
+            }
             rememberLocation(center: center, name: name, zoom: zoom)
         } catch {
             guard generation == loadGeneration else { return false }
@@ -410,7 +416,8 @@ final class TerrainExplorerViewModel: ObservableObject {
                 zoom: patch.zoom,
                 radius: (patch.tileCount - 1) / 2,
                 gridSize: patch.gridSize,
-                preserveImportedRoute: true
+                preserveImportedRoute: true,
+                quiet: true
             )
             terrainRecenterInFlight = false
         }
@@ -429,7 +436,8 @@ final class TerrainExplorerViewModel: ObservableObject {
                 zoom: zoom,
                 radius: radius,
                 gridSize: gridSize,
-                preserveImportedRoute: true
+                preserveImportedRoute: true,
+                quiet: true
             )
             terrainRecenterInFlight = false
         }
