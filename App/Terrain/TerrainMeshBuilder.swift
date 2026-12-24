@@ -39,9 +39,9 @@ enum TerrainMeshBuilder {
 
         var normalAccumulators = [SIMD3<Float>](repeating: .zero, count: positions.count)
         for index in stride(from: 0, to: indices.count, by: 3) {
-            let a = indices[index]
-            let b = indices[index + 1]
-            let c = indices[index + 2]
+            let a = Int(indices[index])
+            let b = Int(indices[index + 1])
+            let c = Int(indices[index + 2])
             let normal = cross(positions[b] - positions[a], positions[c] - positions[a])
             normalAccumulators[a] += normal
             normalAccumulators[b] += normal
