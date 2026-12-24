@@ -117,6 +117,7 @@ struct TerrainSceneView: UIViewRepresentable {
         private var cameraAzimuth = 0.0
         private var cameraElevationAngle = atan2(67.0, 96.0)
         private var pendingRecenterCoordinate: CLLocationCoordinate2D?
+        private var recenterTriggerTarget = SIMD3<Float>(0, 0, 0)
 
         init(onInspect: @escaping (TerrainInspection) -> Void, onRecenter: @escaping (CLLocationCoordinate2D) -> Void, onPrefetch: @escaping (CLLocationCoordinate2D) -> Void) {
             self.onInspect = onInspect
@@ -252,6 +253,7 @@ struct TerrainSceneView: UIViewRepresentable {
         private func requestRecenterIfNeeded() {
             guard let coordinate = edgeCoordinate(tileFraction: 0.55) else { return }
             pendingRecenterCoordinate = coordinate
+            recenterTriggerTarget = cameraTarget
             onRecenter(coordinate)
         }
 
@@ -309,11 +311,12 @@ struct TerrainSceneView: UIViewRepresentable {
                 renderedPatchID = patch.id
                 if let pendingRecenterCoordinate,
                    let pendingUV = patch.normalizedUV(for: pendingRecenterCoordinate) {
+                    let drift = cameraTarget - recenterTriggerTarget
                     cameraTarget = SIMD3<Float>(
                         Float((pendingUV.x - 0.5) * patch.worldSize),
                         0,
                         Float((pendingUV.y - 0.5) * patch.worldSize)
-                    )
+                    ) + drift
                 } else {
                     cameraTarget = SIMD3<Float>(0, 0, 0)
                 }
