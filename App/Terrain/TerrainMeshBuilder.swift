@@ -198,6 +198,40 @@ enum TerrainMeshBuilder {
         return SCNNode(geometry: geometry)
     }
 
+    static func makeRouteRibbon(coordinates: [CLLocationCoordinate2D], patch: TerrainPatch, color: UIColor, width: Float = 0.18) -> SCNNode? {
+        var vertices = [SCNVector3]()
+        var colors = [SCNVector3]()
+        var indices = [Int]()
+        let positions = coordinates.compactMap { patch.scenePosition(for: $0) }
+        guard positions.count > 1 else { return nil }
+
+        var red: CGFloat = 1
+        var green: CGFloat = 1
+        var blue: CGFloat = 1
+        var alpha: CGFloat = 1
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        appendRibbon(
+            points: positions,
+            color: SIMD4(Float(red), Float(green), Float(blue), Float(alpha)),
+            width: width,
+            heightOffset: 0.2,
+            vertices: &vertices,
+            colors: &colors,
+            indices: &indices
+        )
+        guard !vertices.isEmpty else { return nil }
+
+        let geometry = SCNGeometry(
+            sources: [SCNGeometrySource(vertices: vertices), makeColorSource(colors: colors)],
+            elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
+        )
+        let material = SCNMaterial()
+        material.lightingModel = .constant
+        material.isDoubleSided = true
+        geometry.materials = [material]
+        return SCNNode(geometry: geometry)
+    }
+
     static func makeMarker(color: UIColor, radius: CGFloat = 0.65) -> SCNNode {
         let sphere = SCNSphere(radius: radius)
         sphere.segmentCount = 24

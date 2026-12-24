@@ -23,6 +23,27 @@ final class RouteImportTests: XCTestCase {
         XCTAssertEqual(route.points[1].elevationMeters, 150)
     }
 
+    func testTrailGraphRoutesAcrossConnectedWays() throws {
+        func makeTrail(id: String, coordinates: [(Double, Double)]) -> Trail {
+            let points = coordinates.map { TrailPoint(latitude: $0.0, longitude: $0.1) }
+            return Trail(id: id, name: id, highway: "path", sacScale: nil, surface: nil, visibility: nil, points: points, lengthMeters: Trail.length(of: points))
+        }
+
+        let trails = [
+            makeTrail(id: "a", coordinates: [(37.0, -122.0), (37.0, -121.99)]),
+            makeTrail(id: "b", coordinates: [(37.0, -121.99), (37.01, -121.99)])
+        ]
+        let graph = TrailGraph(trails: trails)
+        let route = graph.route(
+            from: CLLocationCoordinate2D(latitude: 37.0, longitude: -122.0),
+            to: CLLocationCoordinate2D(latitude: 37.01, longitude: -121.99)
+        )
+
+        XCTAssertNotNil(route)
+        XCTAssertGreaterThanOrEqual(route?.count ?? 0, 3)
+        XCTAssertEqual(route?.last?.latitude ?? 0, 37.01, accuracy: 0.000001)
+    }
+
     func testAnalyzerProducesProfileAndMeaningfulTotals() throws {
         let gpx = """
         <gpx><trk><name>Test</name><trkseg>

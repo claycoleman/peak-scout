@@ -21,6 +21,19 @@ struct RoutePoint: Hashable {
     }
 }
 
+struct RouteWaypoint: Identifiable, Hashable {
+    let id = UUID()
+    let coordinate: CLLocationCoordinate2D
+
+    static func == (lhs: RouteWaypoint, rhs: RouteWaypoint) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}
+
 struct ImportedRoute: Identifiable, Hashable {
     let id = UUID()
     let name: String

@@ -17,6 +17,7 @@ Native iPhone app for scouting hiking areas with interactive 3D terrain, mapped 
 - Center terrain on imported routes, render them along the 3D terrain, and inspect a bundled Mist Trail sample
 - Scrub an elevation profile while a blue position marker moves along the route in 3D
 - Compare total, meaningful, and big-climb elevation analysis modes with gain/loss and strenuousness-colored sections
+- Build custom point-to-point or loop routes from tapped waypoints, reorder them, and route across connected OpenStreetMap trails when possible
 
 ## Build
 

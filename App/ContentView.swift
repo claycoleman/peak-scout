@@ -18,11 +18,12 @@ struct ContentView: View {
                 userCoordinate: viewModel.locationService.currentCoordinate,
                 routeFocusCoordinate: viewModel.routeFocusCoordinate,
                 trackedCoordinates: viewModel.trackedCoordinates,
+                routeBuilderCoordinates: viewModel.routeWaypoints.map(\.coordinate),
                 inspection: viewModel.inspection,
                 sceneRevision: viewModel.sceneRevision,
                 positionRevision: viewModel.positionRevision,
                 cameraResetRevision: viewModel.cameraResetRevision,
-                onInspect: viewModel.inspect
+                onInspect: viewModel.handleTerrainTap
             )
             .ignoresSafeArea()
 
@@ -190,6 +191,7 @@ private struct ControlStack: View {
             ControlButton(systemName: viewModel.usesImagery ? "photo.fill" : "photo", isActive: viewModel.usesImagery, action: viewModel.toggleImagery)
             ControlButton(systemName: "arrow.counterclockwise", isActive: false, action: viewModel.resetCamera)
             ControlButton(systemName: "location.fill", isActive: false, action: viewModel.locateUser)
+            ControlButton(systemName: "mappin.and.ellipse", isActive: viewModel.isRouteBuilderActive, tint: .orange, action: viewModel.toggleRouteBuilder)
             ControlButton(
                 systemName: viewModel.locationService.isRecording ? "stop.circle.fill" : "record.circle",
                 isActive: viewModel.locationService.isRecording,
@@ -269,6 +271,7 @@ private struct BottomSheet: View {
                         header
                         stats
                         RouteImportSection(viewModel: viewModel, showImporter: $showRouteImporter)
+                        RouteBuilderSection(viewModel: viewModel)
                         if let profile = viewModel.routeProfile {
                             ElevationProfileView(
                                 profile: profile,
@@ -422,6 +425,107 @@ private struct RouteImportSection: View {
                 .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
             } else {
                 Text("Import a GPX or TCX file exported from AllTrails, Gaia, CalTopo, Garmin, or another hiking app. Peak Scout centers the terrain on it and builds its elevation analysis.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            }
+        }
+    }
+}
+
+private struct RouteBuilderSection: View {
+    @ObservedObject var viewModel: TerrainExplorerViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Label("Route builder", systemImage: "mappin.and.ellipse")
+                    .font(.headline)
+                Spacer()
+                Button(viewModel.isRouteBuilderActive ? "Done" : "Start") {
+                    viewModel.toggleRouteBuilder()
+                }
+                .font(.caption.weight(.bold))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(viewModel.isRouteBuilderActive ? Color.orange.opacity(0.2) : Color.green.opacity(0.18), in: Capsule())
+                .foregroundStyle(viewModel.isRouteBuilderActive ? .orange : .green)
+            }
+
+            if viewModel.isRouteBuilderActive || !viewModel.routeWaypoints.isEmpty {
+                Text("Tap terrain to add a start point, then end or intermediate points. Build follows mapped trails when a connected path exists; otherwise that leg falls back to a straight line.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle("Loop back to start", isOn: $viewModel.routeBuilderMakesLoop)
+                    .font(.caption.weight(.semibold))
+                    .controlSize(.mini)
+
+                ForEach(Array(viewModel.routeWaypoints.indices), id: \.self) { index in
+                    let waypoint = viewModel.routeWaypoints[index]
+                    HStack(spacing: 9) {
+                        Text("\(index + 1)")
+                            .font(.caption2.weight(.black))
+                            .foregroundStyle(.white)
+                            .frame(width: 21, height: 21)
+                            .background(index == 0 ? Color.green : Color.orange, in: Circle())
+                        Text(coordinateDescription(waypoint.coordinate))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer()
+                        Button {
+                            viewModel.moveWaypoint(waypoint, offset: -1)
+                        } label: {
+                            Image(systemName: "chevron.up")
+                        }
+                        .disabled(index == 0)
+                        Button {
+                            viewModel.moveWaypoint(waypoint, offset: 1)
+                        } label: {
+                            Image(systemName: "chevron.down")
+                        }
+                        .disabled(index == viewModel.routeWaypoints.count - 1)
+                        Button {
+                            viewModel.removeWaypoint(waypoint)
+                        } label: {
+                            Image(systemName: "xmark")
+                        }
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .buttonStyle(.plain)
+                    .padding(8)
+                    .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
+                HStack(spacing: 9) {
+                    Button {
+                        viewModel.buildRouteFromWaypoints()
+                    } label: {
+                        Label("Build route", systemImage: "checkmark")
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.orange.opacity(0.2), in: Capsule())
+                            .foregroundStyle(.orange)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(viewModel.routeWaypoints.count < 2)
+
+                    Button("Clear") {
+                        viewModel.clearWaypoints()
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .disabled(viewModel.routeWaypoints.isEmpty)
+                }
+            } else {
+                Text("Create a custom hike by tapping waypoints directly on the terrain, reordering them, and routing along mapped trails.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

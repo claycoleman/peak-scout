@@ -12,6 +12,7 @@ struct TerrainSceneView: UIViewRepresentable {
     let userCoordinate: CLLocationCoordinate2D?
     let routeFocusCoordinate: CLLocationCoordinate2D?
     let trackedCoordinates: [CLLocationCoordinate2D]
+    let routeBuilderCoordinates: [CLLocationCoordinate2D]
     let inspection: TerrainInspection?
     let sceneRevision: Int
     let positionRevision: Int
@@ -55,6 +56,7 @@ struct TerrainSceneView: UIViewRepresentable {
                 userCoordinate: userCoordinate,
                 routeFocusCoordinate: routeFocusCoordinate,
                 trackedCoordinates: trackedCoordinates,
+                routeBuilderCoordinates: routeBuilderCoordinates,
                 inspection: inspection
             )
             context.coordinator.lastPositionRevision = positionRevision
@@ -64,7 +66,8 @@ struct TerrainSceneView: UIViewRepresentable {
                 patch: patch,
                 userCoordinate: userCoordinate,
                 routeFocusCoordinate: routeFocusCoordinate,
-                trackedCoordinates: trackedCoordinates
+                trackedCoordinates: trackedCoordinates,
+                routeBuilderCoordinates: routeBuilderCoordinates
             )
         }
     }
@@ -143,6 +146,7 @@ struct TerrainSceneView: UIViewRepresentable {
             userCoordinate: CLLocationCoordinate2D?,
             routeFocusCoordinate: CLLocationCoordinate2D?,
             trackedCoordinates: [CLLocationCoordinate2D],
+            routeBuilderCoordinates: [CLLocationCoordinate2D],
             inspection: TerrainInspection?
         ) {
             configureSceneIfNeeded()
@@ -163,7 +167,7 @@ struct TerrainSceneView: UIViewRepresentable {
                 contentNode.addChildNode(TerrainMeshBuilder.makeImportedRouteNode(patch: patch, route: importedRoute))
             }
 
-            rebuildPositionNodes(patch: patch, userCoordinate: userCoordinate, routeFocusCoordinate: routeFocusCoordinate, trackedCoordinates: trackedCoordinates)
+            rebuildPositionNodes(patch: patch, userCoordinate: userCoordinate, routeFocusCoordinate: routeFocusCoordinate, trackedCoordinates: trackedCoordinates, routeBuilderCoordinates: routeBuilderCoordinates)
 
             if let inspection, let position = patch.scenePosition(for: inspection.coordinate) {
                 let marker = TerrainMeshBuilder.makeMarker(color: UIColor.systemOrange, radius: 0.58)
@@ -206,7 +210,8 @@ struct TerrainSceneView: UIViewRepresentable {
             patch: TerrainPatch?,
             userCoordinate: CLLocationCoordinate2D?,
             routeFocusCoordinate: CLLocationCoordinate2D?,
-            trackedCoordinates: [CLLocationCoordinate2D]
+            trackedCoordinates: [CLLocationCoordinate2D],
+            routeBuilderCoordinates: [CLLocationCoordinate2D]
         ) {
             contentNode.childNodes.filter { $0.name == "positions" }.forEach { $0.removeFromParentNode() }
             guard let patch else { return }
@@ -216,6 +221,19 @@ struct TerrainSceneView: UIViewRepresentable {
             if !trackedCoordinates.isEmpty {
                 container.addChildNode(TerrainMeshBuilder.makeTrackedRouteNode(patch: patch, coordinates: trackedCoordinates))
             }
+            if routeBuilderCoordinates.count > 1,
+               let previewNode = TerrainMeshBuilder.makeRouteRibbon(coordinates: routeBuilderCoordinates, patch: patch, color: UIColor.systemOrange) {
+                container.addChildNode(previewNode)
+            }
+
+            for (index, coordinate) in routeBuilderCoordinates.enumerated() {
+                guard let position = patch.scenePosition(for: coordinate) else { continue }
+                let markerNode = SCNNode(geometry: SCNSphere(radius: 0.85))
+                markerNode.geometry?.firstMaterial?.diffuse.contents = index == 0 ? UIColor.systemGreen : UIColor.systemOrange
+                markerNode.position = SCNVector3(position.x, position.y + 0.75, position.z)
+                container.addChildNode(markerNode)
+            }
+
             if let routeFocusCoordinate, let position = patch.scenePosition(for: routeFocusCoordinate) {
                 let marker = TerrainMeshBuilder.makeMarker(color: UIColor.systemBlue, radius: 0.62)
                 marker.position = SCNVector3(position.x, position.y + 0.58, position.z)

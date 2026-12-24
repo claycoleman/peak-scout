@@ -41,6 +41,9 @@ final class TerrainExplorerViewModel: ObservableObject {
     @Published private(set) var routeFocusCoordinate: CLLocationCoordinate2D?
     @Published var usesImagery = true
     @Published var linksRecordingToImportedRoute = true
+    @Published var isRouteBuilderActive = false
+    @Published private(set) var routeWaypoints: [RouteWaypoint] = []
+    @Published var routeBuilderMakesLoop = false
     @Published private(set) var sceneRevision = 0
     @Published private(set) var positionRevision = 0
     @Published private(set) var cameraResetRevision = 0
@@ -278,6 +281,101 @@ final class TerrainExplorerViewModel: ObservableObject {
     func inspect(_ inspection: TerrainInspection) {
         self.inspection = inspection
         sceneRevision += 1
+    }
+
+    func handleTerrainTap(_ inspection: TerrainInspection) {
+        if isRouteBuilderActive {
+            routeWaypoints.append(RouteWaypoint(coordinate: inspection.coordinate))
+            statusMessage = "Added waypoint \(routeWaypoints.count)"
+            positionRevision += 1
+        } else {
+            inspect(inspection)
+        }
+    }
+
+    func toggleRouteBuilder() {
+        isRouteBuilderActive.toggle()
+        statusMessage = isRouteBuilderActive ? "Tap terrain to add route waypoints" : "Route builder closed"
+    }
+
+    func removeWaypoint(_ waypoint: RouteWaypoint) {
+        routeWaypoints.removeAll { $0.id == waypoint.id }
+        positionRevision += 1
+    }
+
+    func moveWaypoint(_ waypoint: RouteWaypoint, offset: Int) {
+        guard let index = routeWaypoints.firstIndex(where: { $0.id == waypoint.id }) else { return }
+        let destination = max(0, min(routeWaypoints.count - 1, index + offset))
+        guard destination != index else { return }
+        let item = routeWaypoints.remove(at: index)
+        routeWaypoints.insert(item, at: destination)
+        positionRevision += 1
+    }
+
+    func clearWaypoints() {
+        routeWaypoints.removeAll()
+        positionRevision += 1
+    }
+
+    func buildRouteFromWaypoints() {
+        guard routeWaypoints.count >= 2 else {
+            statusMessage = "Add at least two waypoints to build a route"
+            return
+        }
+
+        var targets = routeWaypoints
+        if routeBuilderMakesLoop, let first = targets.first, targets.last?.id != first.id {
+            targets.append(first)
+        }
+
+        let graph = TrailGraph(trails: trails)
+        var routedPoints: [RoutePoint] = []
+        var straightLegs = 0
+
+        func elevation(for coordinate: CLLocationCoordinate2D) -> Double? {
+            guard let patch, let uv = patch.normalizedUV(for: coordinate) else { return nil }
+            return Double(patch.elevation(atNormalizedUV: uv))
+        }
+
+        func appendCoordinate(_ coordinate: CLLocationCoordinate2D) {
+            if let last = routedPoints.last,
+               GeoMath.distanceMeters(from: last.coordinate, to: coordinate) < 1 {
+                return
+            }
+            routedPoints.append(RoutePoint(coordinate: coordinate, elevationMeters: elevation(for: coordinate), timestamp: nil))
+        }
+
+        for index in 1..<targets.count {
+            let start = targets[index - 1].coordinate
+            let end = targets[index].coordinate
+            if let coordinates = graph.route(from: start, to: end) {
+                coordinates.forEach(appendCoordinate)
+            } else {
+                straightLegs += 1
+                appendCoordinate(start)
+                appendCoordinate(end)
+            }
+        }
+
+        guard routedPoints.count > 1 else {
+            statusMessage = "Could not build a route from those waypoints"
+            return
+        }
+
+        let route = ImportedRoute(name: routeBuilderMakesLoop ? "Custom loop" : "Custom route", sourceFilename: "Built in Peak Scout", segments: [routedPoints])
+        importedRoute = route
+        reanalyzeRoute()
+        if let first = routeProfile?.points.first {
+            profileFocusDistanceMeters = first.distanceMeters
+            routeFocusCoordinate = first.coordinate
+        }
+        sceneRevision += 1
+        positionRevision += 1
+        if straightLegs > 0 {
+            statusMessage = "Built route with \(straightLegs) straight-leg fallback \(straightLegs == 1 ? "section" : "sections")"
+        } else {
+            statusMessage = graph.isEmpty ? "Built straight-line route — no trail graph loaded" : "Built route along mapped trails"
+        }
     }
 
     func selectTrail(_ trail: Trail) {
