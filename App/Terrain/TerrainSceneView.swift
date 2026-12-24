@@ -24,9 +24,10 @@ struct TerrainSceneView: UIViewRepresentable {
     let onRecenter: (CLLocationCoordinate2D) -> Void
     let onPrefetch: (CLLocationCoordinate2D) -> Void
     let onLevelOfDetail: (CLLocationCoordinate2D, Int) -> Void
+    let onCameraAzimuth: (Double) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onInspect: onInspect, onRecenter: onRecenter, onPrefetch: onPrefetch, onLevelOfDetail: onLevelOfDetail)
+        Coordinator(onInspect: onInspect, onRecenter: onRecenter, onPrefetch: onPrefetch, onLevelOfDetail: onLevelOfDetail, onCameraAzimuth: onCameraAzimuth)
     }
 
     func makeUIView(context: Context) -> SCNView {
@@ -111,7 +112,9 @@ struct TerrainSceneView: UIViewRepresentable {
         var onRecenter: (CLLocationCoordinate2D) -> Void
         var onPrefetch: (CLLocationCoordinate2D) -> Void
         var onLevelOfDetail: (CLLocationCoordinate2D, Int) -> Void
+        var onCameraAzimuth: (Double) -> Void
         var recenteringEnabled = true
+        private var lastReportedAzimuth: Double = 0
 
         private let contentNode = SCNNode()
         private let cameraNode = SCNNode()
@@ -127,11 +130,12 @@ struct TerrainSceneView: UIViewRepresentable {
         private var renderedMetersToWorldUnits: Double?
         private var lastDetailRequestTime: TimeInterval = 0
 
-        init(onInspect: @escaping (TerrainInspection) -> Void, onRecenter: @escaping (CLLocationCoordinate2D) -> Void, onPrefetch: @escaping (CLLocationCoordinate2D) -> Void, onLevelOfDetail: @escaping (CLLocationCoordinate2D, Int) -> Void) {
+        init(onInspect: @escaping (TerrainInspection) -> Void, onRecenter: @escaping (CLLocationCoordinate2D) -> Void, onPrefetch: @escaping (CLLocationCoordinate2D) -> Void, onLevelOfDetail: @escaping (CLLocationCoordinate2D, Int) -> Void, onCameraAzimuth: @escaping (Double) -> Void) {
             self.onInspect = onInspect
             self.onRecenter = onRecenter
             self.onPrefetch = onPrefetch
             self.onLevelOfDetail = onLevelOfDetail
+            self.onCameraAzimuth = onCameraAzimuth
         }
 
         func configureSceneIfNeeded() {
@@ -208,6 +212,10 @@ struct TerrainSceneView: UIViewRepresentable {
                 cameraTarget.z + Float(horizontalDistance * cos(cameraAzimuth))
             )
             skyNode.position = cameraNode.position
+            if abs(cameraAzimuth - lastReportedAzimuth) > 0.015 {
+                lastReportedAzimuth = cameraAzimuth
+                onCameraAzimuth(cameraAzimuth)
+            }
         }
 
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {

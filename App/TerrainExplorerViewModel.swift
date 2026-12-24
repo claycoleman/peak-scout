@@ -42,6 +42,7 @@ final class TerrainExplorerViewModel: ObservableObject {
     @Published private(set) var routeFocusCoordinate: CLLocationCoordinate2D?
     @Published private(set) var currentRouteExportURL: URL?
     @Published var usesImagery = true
+    @Published var cameraAzimuth: Double = 0
     @Published var slopeShadingEnabled = false {
         didSet { sceneRevision += 1 }
     }

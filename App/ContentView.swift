@@ -29,7 +29,10 @@ struct ContentView: View {
                 onInspect: viewModel.handleTerrainTap,
                 onRecenter: viewModel.recenterTerrain,
                 onPrefetch: viewModel.prefetchTerrain,
-                onLevelOfDetail: viewModel.recenterTerrainWithZoom
+                onLevelOfDetail: viewModel.recenterTerrainWithZoom,
+                onCameraAzimuth: { azimuth in
+                    viewModel.cameraAzimuth = azimuth
+                }
             )
             .ignoresSafeArea()
 
@@ -55,6 +58,33 @@ struct ContentView: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 8)
             }
+
+            VStack {
+                Spacer()
+                HStack {
+                    CompassView(azimuth: viewModel.cameraAzimuth)
+                        .padding(.leading, 14)
+                        .padding(.bottom, 96)
+                    Spacer()
+                }
+            }
+            .allowsHitTesting(false)
+
+            VStack {
+                Spacer()
+                HStack {
+                    Spacer()
+                    Text("© OpenStreetMap contributors · Imagery: Esri")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(.black.opacity(0.3), in: Capsule())
+                        .padding(.trailing, 10)
+                        .padding(.bottom, 96)
+                }
+            }
+            .allowsHitTesting(false)
 
             if viewModel.isLoading && viewModel.patch == nil {
                 LoadingOverlay()
@@ -192,6 +222,28 @@ private struct PresetButtonStyle: ButtonStyle {
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
+    }
+}
+
+private struct CompassView: View {
+    let azimuth: Double
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(.ultraThinMaterial)
+                .frame(width: 40, height: 40)
+            Text("N")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.red)
+                .offset(y: -12)
+            Image(systemName: "arrowtriangle.up.fill")
+                .font(.system(size: 8))
+                .foregroundStyle(.white.opacity(0.8))
+                .offset(y: 1)
+        }
+        .frame(width: 40, height: 40)
+        .rotationEffect(.radians(azimuth))
     }
 }
 
