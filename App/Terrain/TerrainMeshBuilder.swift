@@ -7,8 +7,11 @@ import simd
 enum TerrainMeshBuilder {
     private static let marginExtent = 1.0
     private static let textureMarginExtent = 0.25
-    private static let atmosphericTextureCache = NSCache<UIImage, UIImage>()
-    private static let opacityTextureCache = NSCache<UIImage, UIImage>()
+    private static let atmosphericTextureCache: NSCache<UIImage, UIImage> = {
+        let cache = NSCache<UIImage, UIImage>()
+        cache.countLimit = 4
+        return cache
+    }()
 
     static func makeTerrainNode(patch: TerrainPatch, imagery: UIImage?) -> SCNNode {
         let gridSize = patch.gridSize
@@ -205,10 +208,10 @@ enum TerrainMeshBuilder {
 
 
     private static func opacityTexture(for imagery: UIImage) -> UIImage {
-        if let cached = opacityTextureCache.object(forKey: imagery) {
-            return cached
-        }
+        opacityTextureShared
+    }
 
+    private static let opacityTextureShared: UIImage = {
         let width = 512
         let height = 512
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
@@ -248,10 +251,8 @@ enum TerrainMeshBuilder {
             return UIImage()
         }
 
-        let texture = UIImage(cgImage: image)
-        opacityTextureCache.setObject(texture, forKey: imagery)
-        return texture
-    }
+        return UIImage(cgImage: image)
+    }()
 
     static func makeTrailsNode(patch: TerrainPatch, trails: [Trail], selectedTrailID: String?) -> SCNNode {
         var vertices = [SCNVector3]()

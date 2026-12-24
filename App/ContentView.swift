@@ -53,8 +53,9 @@ struct ContentView: View {
                     .padding(.bottom, 8)
             }
 
-            if viewModel.isLoading {
+            if viewModel.isLoading && viewModel.patch == nil {
                 LoadingOverlay()
+                    .allowsHitTesting(false)
             }
         }
         .task {

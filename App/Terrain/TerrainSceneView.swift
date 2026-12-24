@@ -297,9 +297,12 @@ struct TerrainSceneView: UIViewRepresentable {
         ) {
             configureSceneIfNeeded()
             currentPatch = patch
-            contentNode.childNodes.forEach { $0.removeFromParentNode() }
 
             guard let patch else {
+                contentNode.childNodes.forEach { $0.removeFromParentNode() }
+                renderedPatchID = nil
+                renderedTerrainKey = nil
+                renderedTrailsKey = nil
                 return
             }
             if patch.id != renderedPatchID {
@@ -318,20 +321,72 @@ struct TerrainSceneView: UIViewRepresentable {
                 applyCamera()
             }
 
-            let terrainNode = TerrainMeshBuilder.makeTerrainNode(patch: patch, imagery: imagery)
-            contentNode.addChildNode(terrainNode)
+            let patchKey = "\(patch.zoom)/\(patch.tileX0)/\(patch.tileY0)/\(patch.tileCount)/\(patch.gridSize)"
+            updateTerrainNode(patch: patch, imagery: imagery, patchKey: patchKey)
+            updateTrailsNode(patch: patch, trails: trails, selectedTrailID: selectedTrailID, patchKey: patchKey)
+            updateOverlayNodes(patch: patch, importedRoute: importedRoute, inspection: inspection)
+            rebuildPositionNodes(patch: patch, userCoordinate: userCoordinate, routeFocusCoordinate: routeFocusCoordinate, trackedCoordinates: trackedCoordinates, routeBuilderCoordinates: routeBuilderCoordinates)
+        }
 
-            let trailsNode = TerrainMeshBuilder.makeTrailsNode(patch: patch, trails: trails, selectedTrailID: selectedTrailID)
-            contentNode.addChildNode(trailsNode)
+        private func updateTerrainNode(patch: TerrainPatch, imagery: UIImage?, patchKey: String) {
+            let key = "\(patchKey)|\(imagery == nil ? "flat" : "img")"
+            guard key != renderedTerrainKey else { return }
+            if let cached = Coordinator.terrainNodeCache.object(forKey: key as NSString) {
+                installNode(cached, named: "terrain", atFront: true)
+                renderedTerrainKey = key
+                return
+            }
+            terrainBuildGeneration += 1
+            let generation = terrainBuildGeneration
+            renderedTerrainKey = key
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let node = TerrainMeshBuilder.makeTerrainNode(patch: patch, imagery: imagery)
+                Coordinator.terrainNodeCache.setObject(node, forKey: key as NSString)
+                DispatchQueue.main.async {
+                    guard let self, generation == self.terrainBuildGeneration, self.renderedTerrainKey == key else { return }
+                    self.installNode(node, named: "terrain", atFront: true)
+                }
+            }
+        }
 
+        private func updateTrailsNode(patch: TerrainPatch, trails: [Trail], selectedTrailID: String?, patchKey: String) {
+            let key = "\(patchKey)|\(trails.count)|\(trails.first?.id ?? "-")|\(trails.last?.id ?? "-")|\(selectedTrailID ?? "-")"
+            guard key != renderedTrailsKey else { return }
+            if let cached = Coordinator.trailsNodeCache.object(forKey: key as NSString) {
+                installNode(cached, named: "trails", atFront: false)
+                renderedTrailsKey = key
+                return
+            }
+            trailsBuildGeneration += 1
+            let generation = trailsBuildGeneration
+            renderedTrailsKey = key
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let node = TerrainMeshBuilder.makeTrailsNode(patch: patch, trails: trails, selectedTrailID: selectedTrailID)
+                Coordinator.trailsNodeCache.setObject(node, forKey: key as NSString)
+                DispatchQueue.main.async {
+                    guard let self, generation == self.trailsBuildGeneration, self.renderedTrailsKey == key else { return }
+                    self.installNode(node, named: "trails", atFront: false)
+                }
+            }
+        }
+
+        private func installNode(_ node: SCNNode, named name: String, atFront: Bool) {
+            contentNode.childNodes.filter { $0.name == name }.forEach { $0.removeFromParentNode() }
+            if atFront {
+                contentNode.insertChildNode(node, at: 0)
+            } else {
+                contentNode.addChildNode(node)
+            }
+        }
+
+        private func updateOverlayNodes(patch: TerrainPatch, importedRoute: ImportedRoute?, inspection: TerrainInspection?) {
+            contentNode.childNodes.filter { $0.name == "imported-route" || $0.name == "inspection-marker" }.forEach { $0.removeFromParentNode() }
             if let importedRoute {
                 contentNode.addChildNode(TerrainMeshBuilder.makeImportedRouteNode(patch: patch, route: importedRoute))
             }
-
-            rebuildPositionNodes(patch: patch, userCoordinate: userCoordinate, routeFocusCoordinate: routeFocusCoordinate, trackedCoordinates: trackedCoordinates, routeBuilderCoordinates: routeBuilderCoordinates)
-
             if let inspection, let position = patch.scenePosition(for: inspection.coordinate) {
                 let marker = TerrainMeshBuilder.makeMarker(color: UIColor.systemOrange, radius: 0.58)
+                marker.name = "inspection-marker"
                 marker.position = SCNVector3(position.x, position.y + 0.5, position.z)
                 contentNode.addChildNode(marker)
             }
@@ -410,6 +465,22 @@ struct TerrainSceneView: UIViewRepresentable {
 
         private var currentPatch: TerrainPatch?
         private var renderedPatchID: UUID?
+        private var renderedTerrainKey: String?
+        private var renderedTrailsKey: String?
+        private var terrainBuildGeneration = 0
+        private var trailsBuildGeneration = 0
+
+        private static let terrainNodeCache: NSCache<NSString, SCNNode> = {
+            let cache = NSCache<NSString, SCNNode>()
+            cache.countLimit = 4
+            return cache
+        }()
+
+        private static let trailsNodeCache: NSCache<NSString, SCNNode> = {
+            let cache = NSCache<NSString, SCNNode>()
+            cache.countLimit = 8
+            return cache
+        }()
 
     }
 }
