@@ -197,8 +197,8 @@ enum TerrainMeshBuilder {
         let width = 512
         let height = 512
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
-        let fadeWidth = Double(width) * 0.18
-        let fadeHeight = Double(height) * 0.18
+        let fadeWidth = Double(width) * 0.44
+        let fadeHeight = Double(height) * 0.44
 
         for row in 0..<height {
             let y = Double(row)

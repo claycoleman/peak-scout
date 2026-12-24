@@ -138,7 +138,7 @@ struct TerrainSceneView: UIViewRepresentable {
             sceneView?.pointOfView = cameraNode
 
 
-            let skySphere = SCNSphere(radius: 430)
+            let skySphere = SCNSphere(radius: 100)
             skySphere.segmentCount = 64
             let skyMaterial = SCNMaterial()
             skyMaterial.lightingModel = .constant
