@@ -93,9 +93,24 @@ final class TerrainExplorerViewModel: ObservableObject {
     }
 
     func loadInitial() async {
-        if patch == nil {
+        guard patch == nil else { return }
+        let defaults = UserDefaults.standard
+        if let latitude = defaults.object(forKey: "lastLatitude") as? Double,
+           let longitude = defaults.object(forKey: "lastLongitude") as? Double,
+           let name = defaults.string(forKey: "lastPlaceName") {
+            let zoom = defaults.object(forKey: "lastZoom") as? Int ?? 13
+            await load(center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude), name: name, zoom: zoom)
+        } else {
             await load(center: presets[0].coordinate, name: presets[0].name)
         }
+    }
+
+    private func rememberLocation(center: CLLocationCoordinate2D, name: String, zoom: Int) {
+        let defaults = UserDefaults.standard
+        defaults.set(center.latitude, forKey: "lastLatitude")
+        defaults.set(center.longitude, forKey: "lastLongitude")
+        defaults.set(name, forKey: "lastPlaceName")
+        defaults.set(zoom, forKey: "lastZoom")
     }
 
     @discardableResult
@@ -156,6 +171,7 @@ final class TerrainExplorerViewModel: ObservableObject {
 
             guard generation == loadGeneration else { return false }
             statusMessage = trails.isEmpty ? "Terrain ready — no mapped trails found here" : "Terrain ready — \(trails.count) trails loaded"
+            rememberLocation(center: center, name: name, zoom: zoom)
         } catch {
             guard generation == loadGeneration else { return false }
             statusMessage = error.localizedDescription
