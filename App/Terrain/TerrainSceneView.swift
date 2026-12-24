@@ -20,9 +20,10 @@ struct TerrainSceneView: UIViewRepresentable {
     let recenteringEnabled: Bool
     let onInspect: (TerrainInspection) -> Void
     let onRecenter: (CLLocationCoordinate2D) -> Void
+    let onPrefetch: (CLLocationCoordinate2D) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onInspect: onInspect, onRecenter: onRecenter)
+        Coordinator(onInspect: onInspect, onRecenter: onRecenter, onPrefetch: onPrefetch)
     }
 
     func makeUIView(context: Context) -> SCNView {
@@ -103,6 +104,7 @@ struct TerrainSceneView: UIViewRepresentable {
         var lastCameraResetRevision = -1
         var onInspect: (TerrainInspection) -> Void
         var onRecenter: (CLLocationCoordinate2D) -> Void
+        var onPrefetch: (CLLocationCoordinate2D) -> Void
         var recenteringEnabled = true
 
         private let contentNode = SCNNode()
@@ -115,9 +117,10 @@ struct TerrainSceneView: UIViewRepresentable {
         private var cameraAzimuth = 0.0
         private var cameraElevationAngle = atan2(67.0, 96.0)
 
-        init(onInspect: @escaping (TerrainInspection) -> Void, onRecenter: @escaping (CLLocationCoordinate2D) -> Void) {
+        init(onInspect: @escaping (TerrainInspection) -> Void, onRecenter: @escaping (CLLocationCoordinate2D) -> Void, onPrefetch: @escaping (CLLocationCoordinate2D) -> Void) {
             self.onInspect = onInspect
             self.onRecenter = onRecenter
+            self.onPrefetch = onPrefetch
         }
 
         func configureSceneIfNeeded() {
@@ -219,16 +222,28 @@ struct TerrainSceneView: UIViewRepresentable {
             cameraTarget.x = min(panLimit, max(-panLimit, cameraTarget.x))
             cameraTarget.z = min(panLimit, max(-panLimit, cameraTarget.z))
             applyCamera()
+            requestPrefetchIfNeeded()
+            requestRecenterIfNeeded()
         }
 
 
-        private func requestRecenterIfNeeded() {
-            guard recenteringEnabled, let patch = currentPatch else { return }
+        private func edgeCoordinate(minimumOffset: Float) -> CLLocationCoordinate2D? {
+            guard recenteringEnabled, let patch = currentPatch else { return nil }
             let furthestOffset = max(abs(cameraTarget.x), abs(cameraTarget.z))
-            guard furthestOffset > 24 else { return }
+            guard furthestOffset > minimumOffset else { return nil }
             let uv = patch.normalizedUV(forSceneX: cameraTarget.x, z: cameraTarget.z)
-            guard uv.x > 0.02, uv.x < 0.98, uv.y > 0.02, uv.y < 0.98 else { return }
-            onRecenter(patch.coordinate(forNormalizedUV: uv))
+            guard uv.x > 0.02, uv.x < 0.98, uv.y > 0.02, uv.y < 0.98 else { return nil }
+            return patch.coordinate(forNormalizedUV: uv)
+        }
+
+        private func requestPrefetchIfNeeded() {
+            guard let coordinate = edgeCoordinate(minimumOffset: 10) else { return }
+            onPrefetch(coordinate)
+        }
+
+        private func requestRecenterIfNeeded() {
+            guard let coordinate = edgeCoordinate(minimumOffset: 23) else { return }
+            onRecenter(coordinate)
         }
 
         @objc func handleTilt(_ recognizer: UIPanGestureRecognizer) {

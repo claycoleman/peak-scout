@@ -242,7 +242,10 @@ actor TerrainImageryLoader {
         }
 
         let tileSide = Int(GeoMath.tileSize)
-        let size = CGSize(width: tileCount * tileSide, height: tileCount * tileSide)
+        let mosaicSide = CGFloat(tileCount * tileSide)
+        let outputSide = min(mosaicSide, 1_024)
+        let drawScale = outputSide / mosaicSide
+        let size = CGSize(width: outputSide, height: outputSide)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
@@ -250,7 +253,12 @@ actor TerrainImageryLoader {
             for row in 0..<tileCount {
                 for column in 0..<tileCount {
                     let index = row * tileCount + column
-                    let rect = CGRect(x: column * tileSide, y: row * tileSide, width: tileSide, height: tileSide)
+                    let rect = CGRect(
+                        x: CGFloat(column * tileSide) * drawScale,
+                        y: CGFloat(row * tileSide) * drawScale,
+                        width: CGFloat(tileSide) * drawScale,
+                        height: CGFloat(tileSide) * drawScale
+                    )
                     images[index]?.draw(in: rect)
                 }
             }

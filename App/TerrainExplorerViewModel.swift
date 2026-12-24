@@ -65,6 +65,8 @@ final class TerrainExplorerViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var loadGeneration = 0
     private var searchGeneration = 0
+    private var prefetchedTerrainKeys = Set<String>()
+    private var terrainRecenterInFlight = false
 
     init() {
         savedRoutes = routeStore.loadRoutes()
@@ -92,7 +94,7 @@ final class TerrainExplorerViewModel: ObservableObject {
     }
 
     @discardableResult
-    func load(center: CLLocationCoordinate2D, name: String, zoom: Int = 13, radius: Int = 1, gridSize: Int = 177, preserveImportedRoute: Bool = false) async -> Bool {
+    func load(center: CLLocationCoordinate2D, name: String, zoom: Int = 13, radius: Int = 2, gridSize: Int = 225, preserveImportedRoute: Bool = false) async -> Bool {
         loadGeneration += 1
         let generation = loadGeneration
         isLoading = true
@@ -328,8 +330,47 @@ final class TerrainExplorerViewModel: ObservableObject {
     }
 
 
-    func recenterTerrain(at coordinate: CLLocationCoordinate2D) {
+    func prefetchTerrain(at coordinate: CLLocationCoordinate2D) {
         guard let patch, !isLoading else { return }
+        let radius = (patch.tileCount - 1) / 2
+        let tileX = GeoMath.tileX(longitude: coordinate.longitude, zoom: patch.zoom)
+        let tileY = GeoMath.tileY(latitude: coordinate.latitude, zoom: patch.zoom)
+        let key = "\(patch.zoom)/\(tileX)/\(tileY)/\(radius)"
+        guard !prefetchedTerrainKeys.contains(key) else { return }
+        prefetchedTerrainKeys.insert(key)
+        if prefetchedTerrainKeys.count > 24, let first = prefetchedTerrainKeys.first {
+            prefetchedTerrainKeys.remove(first)
+        }
+
+        let gridSize = patch.gridSize
+        Task {
+            guard let prefetchedPatch = try? await TerrainTileLoader.shared.loadPatch(
+                center: coordinate,
+                zoom: patch.zoom,
+                radius: radius,
+                gridSize: gridSize
+            ) else {
+                prefetchedTerrainKeys.remove(key)
+                return
+            }
+            _ = try? await TerrainImageryLoader.shared.texture(
+                tileX0: prefetchedPatch.tileX0,
+                tileY0: prefetchedPatch.tileY0,
+                tileCount: prefetchedPatch.tileCount,
+                zoom: prefetchedPatch.zoom
+            )
+            _ = try? await OverpassService.shared.trails(
+                south: prefetchedPatch.south,
+                west: prefetchedPatch.west,
+                north: prefetchedPatch.north,
+                east: prefetchedPatch.east
+            )
+        }
+    }
+
+    func recenterTerrain(at coordinate: CLLocationCoordinate2D) {
+        guard let patch, !isLoading, !terrainRecenterInFlight else { return }
+        terrainRecenterInFlight = true
         Task {
             await load(
                 center: coordinate,
@@ -339,6 +380,7 @@ final class TerrainExplorerViewModel: ObservableObject {
                 gridSize: patch.gridSize,
                 preserveImportedRoute: true
             )
+            terrainRecenterInFlight = false
         }
     }
 

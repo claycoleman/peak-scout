@@ -6,7 +6,7 @@ import simd
 
 enum TerrainMeshBuilder {
     private static let marginExtent = 1.0
-    private static let textureMarginExtent = 0.5
+    private static let textureMarginExtent = 0.25
     private static let atmosphericTextureCache = NSCache<UIImage, UIImage>()
     private static let opacityTextureCache = NSCache<UIImage, UIImage>()
 

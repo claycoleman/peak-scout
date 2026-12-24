@@ -25,7 +25,8 @@ struct ContentView: View {
                 cameraResetRevision: viewModel.cameraResetRevision,
                 recenteringEnabled: !viewModel.isRouteBuilderActive,
                 onInspect: viewModel.handleTerrainTap,
-                onRecenter: viewModel.recenterTerrain
+                onRecenter: viewModel.recenterTerrain,
+                onPrefetch: viewModel.prefetchTerrain
             )
             .ignoresSafeArea()
 
