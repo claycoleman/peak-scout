@@ -1,0 +1,227 @@
+import Foundation
+import CoreLocation
+import Combine
+import UIKit
+
+struct AreaPreset: Identifiable, Hashable {
+    let id = UUID()
+    let name: String
+    let coordinate: CLLocationCoordinate2D
+
+    static func == (lhs: AreaPreset, rhs: AreaPreset) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}
+
+@MainActor
+final class TerrainExplorerViewModel: ObservableObject {
+    @Published private(set) var patch: TerrainPatch?
+    @Published private(set) var imagery: UIImage?
+    @Published private(set) var trails: [Trail] = []
+    @Published var selectedTrailID: String? {
+        didSet { sceneRevision += 1 }
+    }
+    @Published private(set) var isLoading = false
+    @Published private(set) var isSearching = false
+    @Published var statusMessage = "Loading terrain…"
+    @Published var searchText = ""
+    @Published var searchResults: [PlaceSearchResult] = []
+    @Published private(set) var placeName = "Yosemite Valley"
+    @Published private(set) var inspection: TerrainInspection?
+    @Published var usesImagery = true
+    @Published private(set) var sceneRevision = 0
+    @Published private(set) var positionRevision = 0
+
+    let locationService = LocationService()
+    let presets = [
+        AreaPreset(name: "Yosemite", coordinate: CLLocationCoordinate2D(latitude: 37.7456, longitude: -119.5936)),
+        AreaPreset(name: "Rainier", coordinate: CLLocationCoordinate2D(latitude: 46.8523, longitude: -121.7603)),
+        AreaPreset(name: "Zion", coordinate: CLLocationCoordinate2D(latitude: 37.2982, longitude: -113.0263)),
+        AreaPreset(name: "Tetons", coordinate: CLLocationCoordinate2D(latitude: 43.7904, longitude: -110.6817)),
+        AreaPreset(name: "Banff", coordinate: CLLocationCoordinate2D(latitude: 51.1784, longitude: -115.5708))
+    ]
+
+    private let searchService = SearchService()
+    private var cancellables = Set<AnyCancellable>()
+    private var loadGeneration = 0
+    private var searchGeneration = 0
+
+    init() {
+        locationService.objectWillChange
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.positionRevision += 1
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    var centerCoordinate: CLLocationCoordinate2D {
+        patch?.center ?? presets[0].coordinate
+    }
+
+    var trackedCoordinates: [CLLocationCoordinate2D] {
+        locationService.recordedCoordinates
+    }
+
+    func loadInitial() async {
+        if patch == nil {
+            await load(center: presets[0].coordinate, name: presets[0].name)
+        }
+    }
+
+    func load(center: CLLocationCoordinate2D, name: String) async {
+        loadGeneration += 1
+        let generation = loadGeneration
+        isLoading = true
+        statusMessage = "Loading terrain for \(name)…"
+        placeName = name
+        inspection = nil
+        selectedTrailID = nil
+
+        do {
+            let loadedPatch = try await TerrainTileLoader.shared.loadPatch(center: center)
+            guard generation == loadGeneration else { return }
+            patch = loadedPatch
+            trails = []
+            imagery = nil
+            sceneRevision += 1
+            statusMessage = "Loading trails and imagery…"
+
+            async let trailResult = OverpassService.shared.trails(
+                south: loadedPatch.south,
+                west: loadedPatch.west,
+                north: loadedPatch.north,
+                east: loadedPatch.east
+            )
+            async let imageryResult = TerrainImageryLoader.shared.texture(
+                tileX0: loadedPatch.tileX0,
+                tileY0: loadedPatch.tileY0,
+                tileCount: loadedPatch.tileCount,
+                zoom: loadedPatch.zoom
+            )
+
+            if let loadedTrails = try? await trailResult, generation == loadGeneration {
+                trails = loadedTrails
+            }
+            if usesImagery, let loadedImagery = try? await imageryResult, generation == loadGeneration {
+                imagery = loadedImagery
+            }
+
+            guard generation == loadGeneration else { return }
+            sceneRevision += 1
+            statusMessage = trails.isEmpty ? "Terrain ready — no mapped trails found here" : "Terrain ready — \(trails.count) trails loaded"
+        } catch {
+            guard generation == loadGeneration else { return }
+            statusMessage = error.localizedDescription
+        }
+
+        isLoading = false
+    }
+
+    func performSearch() async {
+        searchGeneration += 1
+        let generation = searchGeneration
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query.count > 1 else {
+            searchResults = []
+            isSearching = false
+            return
+        }
+
+        isSearching = true
+        do {
+            let results = try await searchService.search(query: query, near: centerCoordinate)
+            guard generation == searchGeneration else { return }
+            searchResults = results
+        } catch {
+            guard generation == searchGeneration else { return }
+            searchResults = []
+        }
+        isSearching = false
+    }
+
+    func select(_ result: PlaceSearchResult) {
+        searchResults = []
+        searchText = ""
+        Task {
+            await load(center: result.coordinate, name: result.title)
+        }
+    }
+
+    func selectPreset(_ preset: AreaPreset) {
+        Task {
+            await load(center: preset.coordinate, name: preset.name)
+        }
+    }
+
+    func inspect(_ inspection: TerrainInspection) {
+        self.inspection = inspection
+        sceneRevision += 1
+    }
+
+    func selectTrail(_ trail: Trail) {
+        selectedTrailID = selectedTrailID == trail.id ? nil : trail.id
+    }
+
+    func locateUser() {
+        locationService.requestLocation()
+        if let coordinate = locationService.currentCoordinate {
+            Task {
+                await load(center: coordinate, name: "Your location")
+            }
+        } else {
+            statusMessage = "Location permission or a GPS fix is needed"
+        }
+    }
+
+    func toggleImagery() {
+        usesImagery.toggle()
+        if !usesImagery {
+            imagery = nil
+            sceneRevision += 1
+            return
+        }
+
+        guard imagery == nil, let patch else {
+            sceneRevision += 1
+            return
+        }
+
+        Task {
+            statusMessage = "Loading satellite imagery…"
+            if let loaded = try? await TerrainImageryLoader.shared.texture(
+                tileX0: patch.tileX0,
+                tileY0: patch.tileY0,
+                tileCount: patch.tileCount,
+                zoom: patch.zoom
+            ) {
+                imagery = loaded
+                sceneRevision += 1
+                statusMessage = "Satellite imagery enabled"
+            } else {
+                statusMessage = "Satellite imagery unavailable"
+            }
+        }
+    }
+
+    func toggleRecording() {
+        if locationService.isRecording {
+            locationService.stopRecording()
+            statusMessage = "Route recording paused"
+        } else {
+            locationService.startRecording()
+            statusMessage = "Recording route while Peak Scout is open"
+        }
+        positionRevision += 1
+    }
+
+    func clearRecording() {
+        locationService.clearRecording()
+        positionRevision += 1
+    }
+}

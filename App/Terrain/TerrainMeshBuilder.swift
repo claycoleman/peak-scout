@@ -1,0 +1,265 @@
+import Foundation
+import CoreLocation
+import SceneKit
+import UIKit
+import simd
+
+enum TerrainMeshBuilder {
+    static func makeTerrainNode(patch: TerrainPatch, imagery: UIImage?) -> SCNNode {
+        let gridSize = patch.gridSize
+        var vertices = [SCNVector3]()
+        var positions = [SIMD3<Float>]()
+        var textureCoordinates = [CGPoint]()
+        var indices = [Int]()
+
+        vertices.reserveCapacity(gridSize * gridSize)
+        positions.reserveCapacity(gridSize * gridSize)
+        textureCoordinates.reserveCapacity(gridSize * gridSize)
+
+        for row in 0..<gridSize {
+            let v = Double(row) / Double(gridSize - 1)
+            for column in 0..<gridSize {
+                let u = Double(column) / Double(gridSize - 1)
+                let position = patch.scenePosition(forNormalizedUV: SIMD2(u, v))
+                positions.append(position)
+                vertices.append(SCNVector3(position.x, position.y, position.z))
+                textureCoordinates.append(CGPoint(x: u, y: 1 - v))
+            }
+        }
+
+        for row in 0..<(gridSize - 1) {
+            for column in 0..<(gridSize - 1) {
+                let a = patch.index(row: row, column: column)
+                let b = patch.index(row: row + 1, column: column)
+                let c = patch.index(row: row, column: column + 1)
+                let d = patch.index(row: row + 1, column: column + 1)
+                indices.append(contentsOf: [a, b, c, c, b, d])
+            }
+        }
+
+        var normalAccumulators = [SIMD3<Float>](repeating: .zero, count: positions.count)
+        for index in stride(from: 0, to: indices.count, by: 3) {
+            let a = indices[index]
+            let b = indices[index + 1]
+            let c = indices[index + 2]
+            let normal = cross(positions[b] - positions[a], positions[c] - positions[a])
+            normalAccumulators[a] += normal
+            normalAccumulators[b] += normal
+            normalAccumulators[c] += normal
+        }
+
+        let normals = normalAccumulators.map { value -> SCNVector3 in
+            let normalized = simd_normalize(value)
+            return SCNVector3(normalized.x, normalized.y, normalized.z)
+        }
+
+        let colors = positions.indices.map { index -> SCNVector3 in
+            let elevation = patch.elevations[index]
+            let normalizedElevation = patch.reliefMeters > 1 ? Double((elevation - patch.minimumElevation) / patch.reliefMeters) : 0
+            let normalY = max(0, min(1, Double(normalAccumulators[index].y / max(simd_length(normalAccumulators[index]), 0.0001))))
+            return terrainColor(normalizedElevation: normalizedElevation, light: normalY)
+        }
+
+        var sources = [
+            SCNGeometrySource(vertices: vertices),
+            SCNGeometrySource(normals: normals),
+            SCNGeometrySource(textureCoordinates: textureCoordinates)
+        ]
+        if imagery == nil {
+            sources.append(SCNGeometrySource(colors: colors))
+        }
+
+        let element = SCNGeometryElement(indices: indices, primitiveType: .triangles)
+        let geometry = SCNGeometry(sources: sources, elements: [element])
+        let material = SCNMaterial()
+        material.lightingModel = .physicallyBased
+        material.roughness.contents = NSNumber(value: 0.92)
+        material.metalness.contents = NSNumber(value: 0)
+        material.diffuse.contents = imagery ?? UIColor.white
+        material.isDoubleSided = true
+        geometry.materials = [material]
+
+        let node = SCNNode(geometry: geometry)
+        node.name = "terrain"
+        return node
+    }
+
+    static func makeTrailsNode(patch: TerrainPatch, trails: [Trail], selectedTrailID: String?) -> SCNNode {
+        var vertices = [SCNVector3]()
+        var colors = [SCNVector3]()
+        var indices = [Int]()
+
+        for trail in trails {
+            let selected = trail.id == selectedTrailID
+            let color = selected ? SIMD4<Float>(1.0, 0.68, 0.12, 1) : trail.sceneColor
+            for segment in clippedSegments(trail: trail, patch: patch) {
+                appendRibbon(
+                    points: segment,
+                    color: color,
+                    width: selected ? 0.24 : 0.13,
+                    heightOffset: selected ? 0.18 : 0.13,
+                    vertices: &vertices,
+                    colors: &colors,
+                    indices: &indices
+                )
+            }
+        }
+
+        guard !vertices.isEmpty else {
+            let node = SCNNode()
+            node.name = "trails"
+            return node
+        }
+
+        let geometry = SCNGeometry(
+            sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(colors: colors)],
+            elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
+        )
+        let material = SCNMaterial()
+        material.lightingModel = .constant
+        material.diffuse.contents = UIColor.white
+        material.isDoubleSided = true
+        geometry.materials = [material]
+
+        let node = SCNNode(geometry: geometry)
+        node.name = "trails"
+        return node
+    }
+
+    static func makeTrackedRouteNode(patch: TerrainPatch, coordinates: [CLLocationCoordinate2D]) -> SCNNode {
+        var vertices = [SCNVector3]()
+        var colors = [SCNVector3]()
+        var indices = [Int]()
+        let positions = coordinates.compactMap { patch.scenePosition(for: $0) }
+        appendRibbon(
+            points: positions,
+            color: SIMD4(0.12, 0.72, 1, 1),
+            width: 0.18,
+            heightOffset: 0.2,
+            vertices: &vertices,
+            colors: &colors,
+            indices: &indices
+        )
+
+        guard !vertices.isEmpty else { return SCNNode() }
+        let geometry = SCNGeometry(
+            sources: [SCNGeometrySource(vertices: vertices), SCNGeometrySource(colors: colors)],
+            elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
+        )
+        let material = SCNMaterial()
+        material.lightingModel = .constant
+        material.isDoubleSided = true
+        geometry.materials = [material]
+        return SCNNode(geometry: geometry)
+    }
+
+    static func makeMarker(color: UIColor, radius: CGFloat = 0.65) -> SCNNode {
+        let sphere = SCNSphere(radius: radius)
+        sphere.segmentCount = 24
+        sphere.firstMaterial?.lightingModel = .constant
+        sphere.firstMaterial?.diffuse.contents = color
+        sphere.firstMaterial?.emission.contents = color.withAlphaComponent(0.5)
+        return SCNNode(geometry: sphere)
+    }
+
+    private static func clippedSegments(trail: Trail, patch: TerrainPatch) -> [[SIMD3<Float>]] {
+        var segments: [[SIMD3<Float>]] = []
+        var current: [SIMD3<Float>] = []
+
+        func finishCurrent() {
+            if current.count > 1 {
+                segments.append(decimated(current, maximumCount: 700))
+            }
+            current.removeAll(keepingCapacity: true)
+        }
+
+        for point in trail.points {
+            if let position = patch.scenePosition(for: point.coordinate) {
+                current.append(position)
+            } else {
+                finishCurrent()
+            }
+        }
+        finishCurrent()
+        return segments
+    }
+
+    private static func decimated(_ points: [SIMD3<Float>], maximumCount: Int) -> [SIMD3<Float>] {
+        guard points.count > maximumCount else { return points }
+        let strideLength = Int(ceil(Double(points.count) / Double(maximumCount)))
+        var result = Swift.stride(from: 0, to: points.count, by: strideLength).map { points[$0] }
+        if result.last != points.last, let last = points.last {
+            result.append(last)
+        }
+        return result
+    }
+
+    private static func appendRibbon(
+        points: [SIMD3<Float>],
+        color: SIMD4<Float>,
+        width: Float,
+        heightOffset: Float,
+        vertices: inout [SCNVector3],
+        colors: inout [SCNVector3],
+        indices: inout [Int]
+    ) {
+        guard points.count > 1 else { return }
+        let baseIndex = vertices.count
+        let colorVector = SCNVector3(color.x, color.y, color.z)
+
+        for index in 0..<points.count {
+            let previous = points[max(0, index - 1)]
+            let next = points[min(points.count - 1, index + 1)]
+            var direction = next - previous
+            direction.y = 0
+            if simd_length(direction) < 0.0001 {
+                direction = SIMD3(1, 0, 0)
+            } else {
+                direction = simd_normalize(direction)
+            }
+            let perpendicular = SIMD3(-direction.z, 0, direction.x) * width
+            let center = points[index] + SIMD3(0, heightOffset, 0)
+            let left = center - perpendicular
+            let right = center + perpendicular
+            vertices.append(SCNVector3(left.x, left.y, left.z))
+            vertices.append(SCNVector3(right.x, right.y, right.z))
+            colors.append(colorVector)
+            colors.append(colorVector)
+        }
+
+        for index in 0..<(points.count - 1) {
+            let a = baseIndex + index * 2
+            let b = a + 1
+            let c = a + 2
+            let d = a + 3
+            indices.append(contentsOf: [a, b, c, c, b, d])
+        }
+    }
+
+    private static func terrainColor(normalizedElevation: Double, light: Double) -> SCNVector3 {
+        let low = SIMD3<Double>(0.12, 0.34, 0.20)
+        let grass = SIMD3<Double>(0.25, 0.52, 0.27)
+        let rock = SIMD3<Double>(0.48, 0.42, 0.35)
+        let snow = SIMD3<Double>(0.88, 0.91, 0.90)
+
+        var color: SIMD3<Double>
+        switch normalizedElevation {
+        case ..<0.38:
+            color = mix(low, grass, amount: normalizedElevation / 0.38)
+        case ..<0.68:
+            color = mix(grass, rock, amount: (normalizedElevation - 0.38) / 0.30)
+        case ..<0.88:
+            color = mix(rock, snow, amount: (normalizedElevation - 0.68) / 0.20)
+        default:
+            color = snow
+        }
+
+        let shade = 0.58 + light * 0.42
+        color *= shade
+        return SCNVector3(Float(color.x), Float(color.y), Float(color.z))
+    }
+
+    private static func mix(_ a: SIMD3<Double>, _ b: SIMD3<Double>, amount: Double) -> SIMD3<Double> {
+        a + (b - a) * max(0, min(1, amount))
+    }
+}

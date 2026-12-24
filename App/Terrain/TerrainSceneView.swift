@@ -1,0 +1,207 @@
+import SwiftUI
+import SceneKit
+import CoreLocation
+import simd
+
+struct TerrainSceneView: UIViewRepresentable {
+    let patch: TerrainPatch?
+    let imagery: UIImage?
+    let trails: [Trail]
+    let selectedTrailID: String?
+    let userCoordinate: CLLocationCoordinate2D?
+    let trackedCoordinates: [CLLocationCoordinate2D]
+    let inspection: TerrainInspection?
+    let sceneRevision: Int
+    let positionRevision: Int
+    let onInspect: (TerrainInspection) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onInspect: onInspect)
+    }
+
+    func makeUIView(context: Context) -> SCNView {
+        let view = SCNView()
+        view.scene = context.coordinator.scene
+        view.allowsCameraControl = true
+        view.autoenablesDefaultLighting = false
+        view.backgroundColor = UIColor(red: 0.025, green: 0.07, blue: 0.055, alpha: 1)
+        view.antialiasingMode = .multisampling4X
+        view.preferredFramesPerSecond = 60
+        view.isPlaying = true
+
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        view.addGestureRecognizer(tap)
+        context.coordinator.sceneView = view
+        context.coordinator.configureSceneIfNeeded()
+        return view
+    }
+
+    func updateUIView(_ uiView: SCNView, context: Context) {
+        if sceneRevision != context.coordinator.lastRevision {
+            context.coordinator.lastRevision = sceneRevision
+            context.coordinator.rebuildContent(
+                patch: patch,
+                imagery: imagery,
+                trails: trails,
+                selectedTrailID: selectedTrailID,
+                userCoordinate: userCoordinate,
+                trackedCoordinates: trackedCoordinates,
+                inspection: inspection
+            )
+            context.coordinator.lastPositionRevision = positionRevision
+        } else if positionRevision != context.coordinator.lastPositionRevision {
+            context.coordinator.lastPositionRevision = positionRevision
+            context.coordinator.rebuildPositionNodes(
+                patch: patch,
+                userCoordinate: userCoordinate,
+                trackedCoordinates: trackedCoordinates
+            )
+        }
+    }
+
+    final class Coordinator: NSObject {
+        let scene = SCNScene()
+        weak var sceneView: SCNView?
+        var lastRevision = -1
+        var lastPositionRevision = -1
+        var onInspect: (TerrainInspection) -> Void
+
+        private let contentNode = SCNNode()
+        private let cameraNode = SCNNode()
+        private let targetNode = SCNNode()
+        private var configured = false
+
+        init(onInspect: @escaping (TerrainInspection) -> Void) {
+            self.onInspect = onInspect
+        }
+
+        func configureSceneIfNeeded() {
+            guard !configured else { return }
+            configured = true
+
+            scene.background.contents = UIColor(red: 0.025, green: 0.07, blue: 0.055, alpha: 1)
+            scene.fogStartDistance = 135
+            scene.fogEndDistance = 260
+            scene.fogColor = UIColor(red: 0.025, green: 0.07, blue: 0.055, alpha: 1)
+
+            targetNode.position = SCNVector3(0, 0, 0)
+            scene.rootNode.addChildNode(targetNode)
+
+            let camera = SCNCamera()
+            camera.fieldOfView = 54
+            camera.zNear = 0.1
+            camera.zFar = 500
+            cameraNode.camera = camera
+            cameraNode.position = SCNVector3(0, 67, 96)
+            let lookAt = SCNLookAtConstraint(target: targetNode)
+            lookAt.isGimbalLockEnabled = true
+            cameraNode.constraints = [lookAt]
+            scene.rootNode.addChildNode(cameraNode)
+            sceneView?.pointOfView = cameraNode
+
+            let hemisphere = SCNLight()
+            hemisphere.type = .ambient
+            hemisphere.color = UIColor(white: 0.58, alpha: 1)
+            let hemisphereNode = SCNNode()
+            hemisphereNode.light = hemisphere
+            scene.rootNode.addChildNode(hemisphereNode)
+
+            let sun = SCNLight()
+            sun.type = .directional
+            sun.color = UIColor(red: 1, green: 0.93, blue: 0.78, alpha: 1)
+            sun.intensity = 920
+            let sunNode = SCNNode()
+            sunNode.light = sun
+            sunNode.eulerAngles = SCNVector3(-0.95, -0.55, 0)
+            scene.rootNode.addChildNode(sunNode)
+
+            scene.rootNode.addChildNode(contentNode)
+        }
+
+        func rebuildContent(
+            patch: TerrainPatch?,
+            imagery: UIImage?,
+            trails: [Trail],
+            selectedTrailID: String?,
+            userCoordinate: CLLocationCoordinate2D?,
+            trackedCoordinates: [CLLocationCoordinate2D],
+            inspection: TerrainInspection?
+        ) {
+            configureSceneIfNeeded()
+            currentPatch = patch
+            contentNode.childNodes.forEach { $0.removeFromParentNode() }
+
+            guard let patch else {
+                return
+            }
+
+            let terrainNode = TerrainMeshBuilder.makeTerrainNode(patch: patch, imagery: imagery)
+            contentNode.addChildNode(terrainNode)
+
+            let trailsNode = TerrainMeshBuilder.makeTrailsNode(patch: patch, trails: trails, selectedTrailID: selectedTrailID)
+            contentNode.addChildNode(trailsNode)
+
+            rebuildPositionNodes(patch: patch, userCoordinate: userCoordinate, trackedCoordinates: trackedCoordinates)
+
+            if let inspection, let position = patch.scenePosition(for: inspection.coordinate) {
+                let marker = TerrainMeshBuilder.makeMarker(color: UIColor.systemOrange, radius: 0.58)
+                marker.position = SCNVector3(position.x, position.y + 0.5, position.z)
+                contentNode.addChildNode(marker)
+            }
+        }
+
+        @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+            guard recognizer.state == .ended,
+                  let view = sceneView,
+                  let terrainNode = contentNode.childNodes.first(where: { $0.name == "terrain" }) else {
+                return
+            }
+
+            let location = recognizer.location(in: view)
+            let results = view.hitTest(location, options: [
+                .searchMode: SCNHitTestSearchMode.closest.rawValue,
+                .ignoreHiddenNodes: true
+            ])
+
+            guard let result = results.first(where: { $0.node == terrainNode || $0.node.parent == terrainNode }) else {
+                return
+            }
+
+            guard let patch = currentPatch else { return }
+            let local = result.localCoordinates
+            let uv = patch.normalizedUV(forSceneX: Float(local.x), z: Float(local.z))
+            guard uv.x >= 0, uv.x <= 1, uv.y >= 0, uv.y <= 1 else { return }
+            let coordinate = patch.coordinate(forNormalizedUV: uv)
+            let inspection = TerrainInspection(
+                coordinate: coordinate,
+                elevationMeters: patch.elevation(atNormalizedUV: uv),
+                slopeDegrees: patch.slopeDegrees(atNormalizedUV: uv)
+            )
+            onInspect(inspection)
+        }
+
+        func rebuildPositionNodes(
+            patch: TerrainPatch?,
+            userCoordinate: CLLocationCoordinate2D?,
+            trackedCoordinates: [CLLocationCoordinate2D]
+        ) {
+            contentNode.childNodes.filter { $0.name == "positions" }.forEach { $0.removeFromParentNode() }
+            guard let patch else { return }
+
+            let container = SCNNode()
+            container.name = "positions"
+            if !trackedCoordinates.isEmpty {
+                container.addChildNode(TerrainMeshBuilder.makeTrackedRouteNode(patch: patch, coordinates: trackedCoordinates))
+            }
+            if let userCoordinate, let position = patch.scenePosition(for: userCoordinate) {
+                let marker = TerrainMeshBuilder.makeMarker(color: UIColor.systemBlue, radius: 0.7)
+                marker.position = SCNVector3(position.x, position.y + 0.65, position.z)
+                container.addChildNode(marker)
+            }
+            contentNode.addChildNode(container)
+        }
+
+        private var currentPatch: TerrainPatch?
+
+    }
+}
