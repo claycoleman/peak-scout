@@ -209,6 +209,30 @@ private struct ControlStack: View {
                 tint: viewModel.locationService.isRecording ? .red : .white,
                 action: viewModel.toggleRecording
             )
+            if viewModel.isDownloadingOfflineArea {
+                ZStack {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                        .scaleEffect(0.85)
+                    if let progress = viewModel.offlineDownloadProgress {
+                        Text("\(Int(progress * 100))")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.white)
+                            .offset(y: 13)
+                    }
+                }
+                .frame(width: 39, height: 39)
+            } else {
+                ControlButton(
+                    systemName: "arrow.down.circle",
+                    isActive: viewModel.hasOfflineData,
+                    tint: .green,
+                    action: viewModel.downloadCurrentArea
+                )
+            }
+            if viewModel.hasOfflineData && !viewModel.isDownloadingOfflineArea {
+                ControlButton(systemName: "trash", isActive: false, tint: .red, action: viewModel.clearOfflineData)
+            }
         }
         .padding(7)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))

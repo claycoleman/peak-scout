@@ -25,13 +25,62 @@ enum DiskDataCache {
     }
 
     private static func fileURL(forKey key: String, namespace: String) -> URL {
+        cacheRoot(namespace: namespace).appendingPathComponent(safeKey(forKey: key))
+    }
+
+    static func pin(keys: [String], namespace: String) {
+        var pinned = pinnedKeys(namespace: namespace)
+        for key in keys {
+            pinned.insert(safeKey(forKey: key))
+        }
+        writePinnedKeys(pinned, namespace: namespace)
+    }
+
+    static func hasPins(namespace: String) -> Bool {
+        !pinnedKeys(namespace: namespace).isEmpty
+    }
+
+    static func unpinAll(namespace: String) {
+        writePinnedKeys([], namespace: namespace)
+    }
+
+    static func clear(namespace: String) {
+        let root = cacheRoot(namespace: namespace)
+        try? fileManager.removeItem(at: root)
+    }
+
+    private static func safeKey(forKey key: String) -> String {
+        key.replacingOccurrences(of: "/", with: "_")
+    }
+
+    private static func cacheRoot(namespace: String) -> URL {
         let root = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fileManager.temporaryDirectory
-        let safeKey = key.replacingOccurrences(of: "/", with: "_")
         return root
             .appendingPathComponent("PeakScoutCache", isDirectory: true)
             .appendingPathComponent(namespace, isDirectory: true)
-            .appendingPathComponent(safeKey)
+    }
+
+    private static func pinsURL(namespace: String) -> URL {
+        cacheRoot(namespace: namespace).appendingPathComponent("pins.json")
+    }
+
+    private static func pinnedKeys(namespace: String) -> Set<String> {
+        guard let data = try? Data(contentsOf: pinsURL(namespace: namespace)),
+              let keys = try? JSONDecoder().decode([String].self, from: data) else {
+            return []
+        }
+        return Set(keys)
+    }
+
+    private static func writePinnedKeys(_ keys: Set<String>, namespace: String) {
+        do {
+            try fileManager.createDirectory(at: cacheRoot(namespace: namespace), withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(Array(keys))
+            try data.write(to: pinsURL(namespace: namespace), options: .atomic)
+        } catch {
+            assertionFailure("Could not write pin manifest: \(error.localizedDescription)")
+        }
     }
 
     private static func evictIfNeeded(namespace: String) {
@@ -43,9 +92,11 @@ enum DiskDataCache {
             return
         }
 
+        let pinned = pinnedKeys(namespace: namespace)
         var entries: [(url: URL, size: Int, date: Date)] = []
         var totalSize = 0
         for url in files {
+            guard url.lastPathComponent != "pins.json", !pinned.contains(url.lastPathComponent) else { continue }
             guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { continue }
             let size = values.fileSize ?? 0
             totalSize += size

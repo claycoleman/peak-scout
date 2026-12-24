@@ -180,6 +180,10 @@ actor TerrainTileLoader {
         )
     }
 
+    func warmTile(zoom: Int, x: Int, y: Int) async throws {
+        _ = try await tile(zoom: zoom, x: x, y: y)
+    }
+
     private func tile(zoom: Int, x: Int, y: Int) async throws -> TilePixels {
         let key = "\(zoom)/\(x)/\(y)"
         if let cached = tileCache[key] {
@@ -269,6 +273,10 @@ actor TerrainImageryLoader {
         }
         cache[key] = texture
         return texture
+    }
+
+    func warmTile(zoom: Int, x: Int, y: Int) async throws {
+        _ = try await imageTile(zoom: zoom, x: x, y: y)
     }
 
     private func imageTile(zoom: Int, x: Int, y: Int) async throws -> UIImage {

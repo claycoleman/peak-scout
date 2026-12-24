@@ -51,6 +51,9 @@ final class TerrainExplorerViewModel: ObservableObject {
     @Published private(set) var positionRevision = 0
     @Published private(set) var cameraResetRevision = 0
     @Published private(set) var sheetRevealRequest = 0
+    @Published private(set) var offlineDownloadProgress: Double?
+    @Published private(set) var isDownloadingOfflineArea = false
+    @Published private(set) var hasOfflineData = false
 
     let locationService = LocationService()
     let presets = [
@@ -71,6 +74,7 @@ final class TerrainExplorerViewModel: ObservableObject {
 
     init() {
         savedRoutes = routeStore.loadRoutes()
+        hasOfflineData = DiskDataCache.hasPins(namespace: "elevation-tiles") || DiskDataCache.hasPins(namespace: "imagery-tiles")
         locationService.objectWillChange
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in
@@ -582,6 +586,70 @@ final class TerrainExplorerViewModel: ObservableObject {
             ImportedRoute(name: trail.name, sourceFilename: "OpenStreetMap", segments: segments),
             status: "Analyzing \(trail.name)"
         )
+    }
+
+    func downloadCurrentArea() {
+        guard let patch, !isDownloadingOfflineArea else { return }
+        isDownloadingOfflineArea = true
+        offlineDownloadProgress = 0
+        statusMessage = "Downloading this area for offline use…"
+
+        let tileX0 = patch.tileX0
+        let tileY0 = patch.tileY0
+        let tileCount = patch.tileCount
+        let zoom = patch.zoom
+
+        Task {
+            var jobs: [(zoom: Int, x: Int, y: Int)] = []
+            for dx in 0..<tileCount {
+                for dy in 0..<tileCount {
+                    jobs.append((zoom, tileX0 + dx, tileY0 + dy))
+                }
+            }
+            let subCount = tileCount * 2
+            for dx in 0..<subCount {
+                for dy in 0..<subCount {
+                    jobs.append((zoom + 1, tileX0 * 2 + dx, tileY0 * 2 + dy))
+                }
+            }
+
+            let total = jobs.count * 2
+            var completed = 0
+            for chunkStart in stride(from: 0, to: jobs.count, by: 6) {
+                let chunk = Array(jobs[chunkStart..<min(chunkStart + 6, jobs.count)])
+                await withTaskGroup(of: Void.self) { group in
+                    for job in chunk {
+                        group.addTask {
+                            try? await TerrainTileLoader.shared.warmTile(zoom: job.zoom, x: job.x, y: job.y)
+                        }
+                        group.addTask {
+                            try? await TerrainImageryLoader.shared.warmTile(zoom: job.zoom, x: job.x, y: job.y)
+                        }
+                    }
+                }
+                completed += chunk.count * 2
+                offlineDownloadProgress = min(1, Double(completed) / Double(total))
+            }
+
+            let keys = jobs.map { "\($0.zoom)/\($0.x)/\($0.y)" }
+            DiskDataCache.pin(keys: keys, namespace: "elevation-tiles")
+            DiskDataCache.pin(keys: keys, namespace: "imagery-tiles")
+            isDownloadingOfflineArea = false
+            hasOfflineData = true
+            statusMessage = "Area saved for offline use — \(jobs.count) tiles pinned"
+        }
+    }
+
+    func clearOfflineData() {
+        DiskDataCache.unpinAll(namespace: "elevation-tiles")
+        DiskDataCache.unpinAll(namespace: "imagery-tiles")
+        DiskDataCache.unpinAll(namespace: "trail-responses")
+        DiskDataCache.clear(namespace: "elevation-tiles")
+        DiskDataCache.clear(namespace: "imagery-tiles")
+        DiskDataCache.clear(namespace: "trail-responses")
+        offlineDownloadProgress = nil
+        hasOfflineData = false
+        statusMessage = "Offline tile data cleared"
     }
 
     func resetCamera() {
