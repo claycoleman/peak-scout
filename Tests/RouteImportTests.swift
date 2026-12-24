@@ -24,6 +24,48 @@ final class RouteImportTests: XCTestCase {
         XCTAssertEqual(route.points[1].elevationMeters, 150)
     }
 
+    func testImportedRouteCodableRoundTrip() throws {
+        let route = ImportedRoute(
+            name: "Saved ridge",
+            sourceFilename: "ridge.gpx",
+            segments: [[
+                RoutePoint(coordinate: CLLocationCoordinate2D(latitude: 37, longitude: -122), elevationMeters: 100, timestamp: Date(timeIntervalSince1970: 100)),
+                RoutePoint(coordinate: CLLocationCoordinate2D(latitude: 37.01, longitude: -122), elevationMeters: 120, timestamp: nil)
+            ]]
+        )
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(ImportedRoute.self, from: encoder.encode(route))
+
+        XCTAssertEqual(decoded.id, route.id)
+        XCTAssertEqual(decoded.name, route.name)
+        XCTAssertEqual(decoded.points.count, 2)
+        XCTAssertEqual(decoded.points[0].elevationMeters, 100)
+        XCTAssertEqual(decoded.distanceMeters, route.distanceMeters, accuracy: 0.001)
+    }
+
+    func testGPXExporterRoundTripsThroughParser() throws {
+        let route = ImportedRoute(
+            name: "Ridge & Views",
+            sourceFilename: "memory",
+            segments: [[
+                RoutePoint(coordinate: CLLocationCoordinate2D(latitude: 37, longitude: -122), elevationMeters: 100, timestamp: nil),
+                RoutePoint(coordinate: CLLocationCoordinate2D(latitude: 37.01, longitude: -122), elevationMeters: 120, timestamp: nil)
+            ]]
+        )
+
+        let xml = GPXExporter.xml(for: route)
+        let parsed = try RouteFileParser.parse(data: Data(xml.utf8), filename: "export.gpx")
+
+        XCTAssertTrue(xml.contains("Ridge &amp; Views"))
+        XCTAssertEqual(parsed.name, route.name)
+        XCTAssertEqual(parsed.points.count, 2)
+        XCTAssertEqual(parsed.points[1].elevationMeters, 120)
+    }
+
     func testTrailGraphRoutesAcrossConnectedWays() throws {
         func makeTrail(id: String, coordinates: [(Double, Double)]) -> Trail {
             let points = coordinates.map { TrailPoint(latitude: $0.0, longitude: $0.1) }

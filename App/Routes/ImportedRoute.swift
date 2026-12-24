@@ -1,10 +1,41 @@
 import Foundation
 import CoreLocation
 
-struct RoutePoint: Hashable {
+struct RoutePoint: Hashable, Codable {
     let coordinate: CLLocationCoordinate2D
     let elevationMeters: Double?
     let timestamp: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case latitude
+        case longitude
+        case elevationMeters
+        case timestamp
+    }
+
+    init(coordinate: CLLocationCoordinate2D, elevationMeters: Double?, timestamp: Date?) {
+        self.coordinate = coordinate
+        self.elevationMeters = elevationMeters
+        self.timestamp = timestamp
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        coordinate = CLLocationCoordinate2D(
+            latitude: try container.decode(Double.self, forKey: .latitude),
+            longitude: try container.decode(Double.self, forKey: .longitude)
+        )
+        elevationMeters = try container.decodeIfPresent(Double.self, forKey: .elevationMeters)
+        timestamp = try container.decodeIfPresent(Date.self, forKey: .timestamp)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(coordinate.latitude, forKey: .latitude)
+        try container.encode(coordinate.longitude, forKey: .longitude)
+        try container.encodeIfPresent(elevationMeters, forKey: .elevationMeters)
+        try container.encodeIfPresent(timestamp, forKey: .timestamp)
+    }
 
     static func == (lhs: RoutePoint, rhs: RoutePoint) -> Bool {
         lhs.coordinate.latitude == rhs.coordinate.latitude &&
@@ -34,11 +65,33 @@ struct RouteWaypoint: Identifiable, Hashable {
     }
 }
 
-struct ImportedRoute: Identifiable, Hashable {
-    let id = UUID()
+struct ImportedRoute: Identifiable, Hashable, Codable {
+    let id: UUID
     let name: String
     let sourceFilename: String
     let segments: [[RoutePoint]]
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case sourceFilename
+        case segments
+    }
+
+    init(id: UUID = UUID(), name: String, sourceFilename: String, segments: [[RoutePoint]]) {
+        self.id = id
+        self.name = name
+        self.sourceFilename = sourceFilename
+        self.segments = segments
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decode(String.self, forKey: .name)
+        sourceFilename = try container.decode(String.self, forKey: .sourceFilename)
+        segments = try container.decode([[RoutePoint]].self, forKey: .segments)
+    }
 
     var points: [RoutePoint] {
         segments.flatMap { $0 }
@@ -65,6 +118,17 @@ struct ImportedRoute: Identifiable, Hashable {
             latitude: (box.southwest.latitude + box.northeast.latitude) / 2,
             longitude: (box.southwest.longitude + box.northeast.longitude) / 2
         )
+    }
+
+    var distanceMeters: Double {
+        segments.reduce(0) { total, segment in
+            guard segment.count > 1 else { return total }
+            var segmentDistance = 0.0
+            for index in 1..<segment.count {
+                segmentDistance += GeoMath.distanceMeters(from: segment[index - 1].coordinate, to: segment[index].coordinate)
+            }
+            return total + segmentDistance
+        }
     }
 
     var horizontalSpanMeters: Double {

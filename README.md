@@ -7,7 +7,7 @@ Native iPhone app for scouting hiking areas with interactive 3D terrain, mapped 
 - Orbit, pan, pinch, and zoom around real 3D terrain rendered with SceneKit
 - Terrain elevation from worldwide Mapzen/Tilezen Terrarium tiles hosted on AWS Open Data
 - Optional satellite imagery draped over the terrain mesh
-- OpenStreetMap hiking paths fetched live through Overpass API
+- OpenStreetMap hiking paths fetched live through Overpass API, with tap-to-analyze elevation profiles
 - Place search through Apple MapKit local search
 - Tap terrain to inspect elevation, slope, and coordinates
 - GPS location display and foreground route recording
@@ -18,6 +18,7 @@ Native iPhone app for scouting hiking areas with interactive 3D terrain, mapped 
 - Scrub an elevation profile while a blue position marker moves along the route in 3D
 - Compare total, meaningful, and big-climb elevation analysis modes with gain/loss and strenuousness-colored sections
 - Build custom point-to-point or loop routes from tapped waypoints, reorder them, and route across connected OpenStreetMap trails when possible
+- Save imported, built, analyzed, or recorded routes in a local on-device library and share active routes as GPX
 
 ## Build
 

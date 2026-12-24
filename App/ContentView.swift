@@ -378,7 +378,7 @@ private struct RouteImportSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("Imported route")
+                Text("Routes")
                     .font(.headline)
                 Spacer()
                 Button("Sample") {
@@ -402,24 +402,42 @@ private struct RouteImportSection: View {
             }
 
             if let route = viewModel.importedRoute {
-                HStack(spacing: 10) {
-                    Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                        .foregroundStyle(.orange)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(route.name)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        Text("\(route.points.count) points • \(route.sourceFilename)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                VStack(spacing: 8) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
+                            .foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(route.name)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                            Text("\(formattedMiles(route.distanceMeters)) • \(route.points.count) points • \(route.sourceFilename)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
                     }
-                    Spacer()
-                    Button("Clear") {
-                        viewModel.clearImportedRoute()
+                    HStack(spacing: 12) {
+                        Button {
+                            viewModel.saveCurrentRoute()
+                        } label: {
+                            Label("Save", systemImage: "tray.and.arrow.down")
+                        }
+                        .foregroundStyle(.green)
+                        if let exportURL = viewModel.currentRouteExportURL {
+                            ShareLink(item: exportURL) {
+                                Label("GPX", systemImage: "square.and.arrow.up")
+                            }
+                            .foregroundStyle(.blue)
+                        }
+                        Button("Clear") {
+                            viewModel.clearImportedRoute()
+                        }
+                        .foregroundStyle(.secondary)
+                        Spacer()
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.bold))
+                    .buttonStyle(.plain)
                 }
                 .padding(10)
                 .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
@@ -431,6 +449,51 @@ private struct RouteImportSection: View {
                     .padding(11)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            }
+
+            if !viewModel.savedRoutes.isEmpty {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Saved library")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(viewModel.savedRoutes.prefix(5))) { route in
+                        HStack(spacing: 9) {
+                            Button {
+                                Task {
+                                    await viewModel.openSavedRoute(route)
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(route.name)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Text("\(formattedMiles(route.distanceMeters)) • \(route.sourceFilename)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                            Button {
+                                viewModel.deleteSavedRoute(route)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(8)
+                        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    if viewModel.savedRoutes.count > 5 {
+                        Text("+\(viewModel.savedRoutes.count - 5) more saved routes")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
         }
     }
@@ -604,8 +667,27 @@ private struct TrackingCard: View {
                 .foregroundStyle(.green)
             }
 
+            if !viewModel.locationService.samples.isEmpty {
+                HStack(spacing: 12) {
+                    Button {
+                        viewModel.saveRecordedRoute()
+                    } label: {
+                        Label("Save recording", systemImage: "tray.and.arrow.down")
+                    }
+                    .foregroundStyle(.green)
+                    .disabled(viewModel.locationService.samples.count < 2)
+                    Button("Discard") {
+                        viewModel.clearRecording()
+                    }
+                    .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .font(.caption.weight(.bold))
+                .buttonStyle(.plain)
+            }
+
             if viewModel.importedRoute != nil {
-                Toggle("Link to imported route", isOn: $viewModel.linksRecordingToImportedRoute)
+                Toggle("Link to active route", isOn: $viewModel.linksRecordingToImportedRoute)
                     .font(.caption.weight(.semibold))
                     .toggleStyle(.switch)
                     .controlSize(.mini)

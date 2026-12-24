@@ -39,10 +39,12 @@ final class TerrainExplorerViewModel: ObservableObject {
     }
     @Published private(set) var profileFocusDistanceMeters: Double = 0
     @Published private(set) var routeFocusCoordinate: CLLocationCoordinate2D?
+    @Published private(set) var currentRouteExportURL: URL?
     @Published var usesImagery = true
     @Published var linksRecordingToImportedRoute = true
     @Published var isRouteBuilderActive = false
     @Published private(set) var routeWaypoints: [RouteWaypoint] = []
+    @Published private(set) var savedRoutes: [ImportedRoute] = []
     @Published var routeBuilderMakesLoop = false
     @Published private(set) var sceneRevision = 0
     @Published private(set) var positionRevision = 0
@@ -58,11 +60,13 @@ final class TerrainExplorerViewModel: ObservableObject {
     ]
 
     private let searchService = SearchService()
+    private let routeStore = RouteLibraryStore.shared
     private var cancellables = Set<AnyCancellable>()
     private var loadGeneration = 0
     private var searchGeneration = 0
 
     init() {
+        savedRoutes = routeStore.loadRoutes()
         locationService.objectWillChange
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in
@@ -86,7 +90,8 @@ final class TerrainExplorerViewModel: ObservableObject {
         }
     }
 
-    func load(center: CLLocationCoordinate2D, name: String, zoom: Int = 12, radius: Int = 1, preserveImportedRoute: Bool = false) async {
+    @discardableResult
+    func load(center: CLLocationCoordinate2D, name: String, zoom: Int = 12, radius: Int = 1, preserveImportedRoute: Bool = false) async -> Bool {
         loadGeneration += 1
         let generation = loadGeneration
         isLoading = true
@@ -98,12 +103,13 @@ final class TerrainExplorerViewModel: ObservableObject {
             importedRoute = nil
             routeProfile = nil
             routeFocusCoordinate = nil
+            currentRouteExportURL = nil
             profileFocusDistanceMeters = 0
         }
 
         do {
             let loadedPatch = try await TerrainTileLoader.shared.loadPatch(center: center, zoom: zoom, radius: radius)
-            guard generation == loadGeneration else { return }
+            guard generation == loadGeneration else { return false }
             patch = loadedPatch
             reanalyzeRoute()
             trails = []
@@ -131,15 +137,18 @@ final class TerrainExplorerViewModel: ObservableObject {
                 imagery = loadedImagery
             }
 
-            guard generation == loadGeneration else { return }
+            guard generation == loadGeneration else { return false }
             sceneRevision += 1
             statusMessage = trails.isEmpty ? "Terrain ready — no mapped trails found here" : "Terrain ready — \(trails.count) trails loaded"
         } catch {
-            guard generation == loadGeneration else { return }
+            guard generation == loadGeneration else { return false }
             statusMessage = error.localizedDescription
+            isLoading = false
+            return false
         }
 
         isLoading = false
+        return true
     }
 
     func importRoute(from url: URL) async {
@@ -154,21 +163,15 @@ final class TerrainExplorerViewModel: ObservableObject {
             let route = try RouteFileParser.parse(data: data, filename: url.lastPathComponent)
             statusMessage = "Centering terrain on \(route.name)…"
             let configuration = terrainConfiguration(forRouteSpan: route.horizontalSpanMeters)
-            await load(
+            let loaded = await load(
                 center: route.center,
                 name: route.name,
                 zoom: configuration.zoom,
                 radius: configuration.radius,
                 preserveImportedRoute: true
             )
-            importedRoute = route
-            reanalyzeRoute()
-            if let first = routeProfile?.points.first {
-                profileFocusDistanceMeters = first.distanceMeters
-                routeFocusCoordinate = first.coordinate
-            }
-            sceneRevision += 1
-            statusMessage = "Imported \(route.name)"
+            guard loaded else { return }
+            activateRoute(route, status: "Imported \(route.name)")
         } catch {
             statusMessage = error.localizedDescription
         }
@@ -186,8 +189,42 @@ final class TerrainExplorerViewModel: ObservableObject {
         importedRoute = nil
         routeProfile = nil
         routeFocusCoordinate = nil
+        currentRouteExportURL = nil
         profileFocusDistanceMeters = 0
         sceneRevision += 1
+    }
+
+    func saveCurrentRoute() {
+        guard let importedRoute else {
+            statusMessage = "There is no active route to save"
+            return
+        }
+        routeStore.save(importedRoute)
+        savedRoutes = routeStore.loadRoutes()
+        statusMessage = "Saved \(importedRoute.name)"
+    }
+
+    func openSavedRoute(_ route: ImportedRoute) async {
+        statusMessage = "Centering terrain on \(route.name)…"
+        let configuration = terrainConfiguration(forRouteSpan: route.horizontalSpanMeters)
+        let loaded = await load(
+            center: route.center,
+            name: route.name,
+            zoom: configuration.zoom,
+            radius: configuration.radius,
+            preserveImportedRoute: true
+        )
+        guard loaded else { return }
+        activateRoute(route, status: "Opened \(route.name)")
+    }
+
+    func deleteSavedRoute(_ route: ImportedRoute) {
+        routeStore.delete(id: route.id)
+        savedRoutes = routeStore.loadRoutes()
+        if importedRoute?.id == route.id {
+            clearImportedRoute()
+        }
+        statusMessage = "Deleted \(route.name)"
     }
 
     func scrubRouteProfile(to distanceMeters: Double) {
@@ -217,6 +254,19 @@ final class TerrainExplorerViewModel: ObservableObject {
         }
         guard nearestDistance < 150 else { return nil }
         return (nearest.distanceMeters, nearestDistance)
+    }
+
+    private func activateRoute(_ route: ImportedRoute, status: String) {
+        importedRoute = route
+        reanalyzeRoute()
+        if let first = routeProfile?.points.first {
+            profileFocusDistanceMeters = first.distanceMeters
+            routeFocusCoordinate = first.coordinate
+        }
+        sceneRevision += 1
+        positionRevision += 1
+        currentRouteExportURL = try? GPXExporter.writeFile(for: route)
+        statusMessage = status
     }
 
     private func reanalyzeRoute() {
@@ -379,7 +429,42 @@ final class TerrainExplorerViewModel: ObservableObject {
     }
 
     func selectTrail(_ trail: Trail) {
-        selectedTrailID = selectedTrailID == trail.id ? nil : trail.id
+        guard selectedTrailID != trail.id else { return }
+        selectedTrailID = trail.id
+        analyzeTrail(trail)
+    }
+
+    func analyzeTrail(_ trail: Trail) {
+        guard let patch else { return }
+        var segments: [[RoutePoint]] = []
+        var current: [RoutePoint] = []
+
+        func finishCurrent() {
+            if current.count > 1 {
+                segments.append(current)
+            }
+            current.removeAll(keepingCapacity: true)
+        }
+
+        for point in trail.points {
+            let coordinate = point.coordinate
+            if patch.contains(coordinate) {
+                current.append(RoutePoint(coordinate: coordinate, elevationMeters: nil, timestamp: nil))
+            } else {
+                finishCurrent()
+            }
+        }
+        finishCurrent()
+
+        guard !segments.isEmpty else {
+            statusMessage = "\(trail.name) is mostly outside this terrain patch"
+            return
+        }
+
+        activateRoute(
+            ImportedRoute(name: trail.name, sourceFilename: "OpenStreetMap", segments: segments),
+            status: "Analyzing \(trail.name)"
+        )
     }
 
     func resetCamera() {
@@ -430,12 +515,34 @@ final class TerrainExplorerViewModel: ObservableObject {
     func toggleRecording() {
         if locationService.isRecording {
             locationService.stopRecording()
-            statusMessage = "Route recording paused"
+            statusMessage = locationService.samples.count > 1 ? "Recording stopped — save it from Route tracking" : "Route recording stopped"
         } else {
             locationService.startRecording()
             statusMessage = "Recording route while Peak Scout is open"
         }
         positionRevision += 1
+    }
+
+    func saveRecordedRoute() {
+        guard locationService.samples.count > 1 else {
+            statusMessage = "Record at least two GPS points before saving"
+            return
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM d, h:mm a"
+        let points = locationService.samples.map {
+            RoutePoint(coordinate: $0.coordinate, elevationMeters: $0.altitudeMeters, timestamp: $0.timestamp)
+        }
+        let route = ImportedRoute(
+            name: "Recorded hike \(formatter.string(from: Date()))",
+            sourceFilename: "Recorded in Peak Scout",
+            segments: [points]
+        )
+        routeStore.save(route)
+        savedRoutes = routeStore.loadRoutes()
+        Task {
+            await openSavedRoute(route)
+        }
     }
 
     func clearRecording() {
