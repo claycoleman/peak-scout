@@ -21,6 +21,7 @@ struct ContentView: View {
                 trackedCoordinates: viewModel.trackedCoordinates,
                 routeBuilderCoordinates: viewModel.routeWaypoints.map(\.coordinate),
                 inspection: viewModel.inspection,
+                slopeShadingEnabled: viewModel.slopeShadingEnabled,
                 sceneRevision: viewModel.sceneRevision,
                 positionRevision: viewModel.positionRevision,
                 cameraResetRevision: viewModel.cameraResetRevision,
@@ -203,6 +204,12 @@ private struct ControlStack: View {
             ControlButton(systemName: "arrow.counterclockwise", isActive: false, action: viewModel.resetCamera)
             ControlButton(systemName: "location.fill", isActive: false, action: viewModel.locateUser)
             ControlButton(systemName: "mappin.and.ellipse", isActive: viewModel.isRouteBuilderActive, tint: .orange, action: viewModel.toggleRouteBuilder)
+            ControlButton(
+                systemName: "triangle.fill",
+                isActive: viewModel.slopeShadingEnabled,
+                tint: .yellow,
+                action: { viewModel.slopeShadingEnabled.toggle() }
+            )
             ControlButton(
                 systemName: viewModel.locationService.isRecording ? "stop.circle.fill" : "record.circle",
                 isActive: viewModel.locationService.isRecording,

@@ -4,6 +4,11 @@ import SceneKit
 import UIKit
 import simd
 
+enum TerrainStyle {
+    case standard
+    case slope
+}
+
 enum TerrainMeshBuilder {
     private static let marginExtent = 1.0
     private static let textureMarginExtent = 0.25
@@ -13,7 +18,7 @@ enum TerrainMeshBuilder {
         return cache
     }()
 
-    static func makeTerrainNode(patch: TerrainPatch, imagery: UIImage?) -> SCNNode {
+    static func makeTerrainNode(patch: TerrainPatch, imagery: UIImage?, style: TerrainStyle = .standard) -> SCNNode {
         let gridSize = patch.gridSize
         let marginSteps = 10
         let centralValues = (0..<gridSize).map { Double($0) / Double(gridSize - 1) }
@@ -22,7 +27,8 @@ enum TerrainMeshBuilder {
         }
         let uvAxisValues = marginOffsets.reversed().map { -$0 } + centralValues + marginOffsets.map { 1 + $0 }
         let meshGridSize = uvAxisValues.count
-        let sceneImagery = imagery.map { atmosphericTexture(for: $0) }
+        let effectiveImagery = style == .slope ? nil : imagery
+        let sceneImagery = effectiveImagery.map { atmosphericTexture(for: $0) }
         let opacityMask = imagery.map { opacityTexture(for: $0) }
         var vertices = [SCNVector3]()
         var positions = [SIMD3<Float>]()
@@ -84,7 +90,10 @@ enum TerrainMeshBuilder {
             let normalizedElevation = patch.reliefMeters > 1 ? Double((elevation - patch.minimumElevation) / patch.reliefMeters) : 0
             let normalY = max(0, min(1, Double(normalAccumulators[index].y / max(simd_length(normalAccumulators[index]), 0.0001))))
             let terrainTint = terrainColor(normalizedElevation: normalizedElevation, light: normalY)
-            let baseColor = sceneImagery == nil ? terrainTint : SCNVector3(1, 1, 1)
+            var baseColor = sceneImagery == nil ? terrainTint : SCNVector3(1, 1, 1)
+            if style == .slope {
+                baseColor = slopeColor(normalY: normalY)
+            }
             let outsideU = max(0, -uv.x, uv.x - 1)
             let outsideV = max(0, -uv.y, uv.y - 1)
             let hazeAmount = Float(min(1, max(outsideU, outsideV) / 0.18))
@@ -584,6 +593,28 @@ enum TerrainMeshBuilder {
             dataOffset: 0,
             dataStride: MemoryLayout<Float>.size * 4
         )
+    }
+
+    private static func slopeColor(normalY: Double) -> SCNVector3 {
+        let clampedY = max(-1, min(1, normalY))
+        let slopeDegrees = acos(clampedY) * 180 / .pi
+        let red: Float
+        let green: Float
+        let blue: Float
+        switch slopeDegrees {
+        case ..<12:
+            red = 0.30; green = 0.78; blue = 0.42
+        case ..<22:
+            red = 0.62; green = 0.82; blue = 0.30
+        case ..<32:
+            red = 0.96; green = 0.80; blue = 0.22
+        case ..<42:
+            red = 0.98; green = 0.52; blue = 0.18
+        default:
+            red = 0.92; green = 0.22; blue = 0.22
+        }
+        let shading = Float(0.72 + 0.28 * normalY)
+        return SCNVector3(red * shading, green * shading, blue * shading)
     }
 
     private static func terrainColor(normalizedElevation: Double, light: Double) -> SCNVector3 {

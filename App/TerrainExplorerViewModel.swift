@@ -42,6 +42,9 @@ final class TerrainExplorerViewModel: ObservableObject {
     @Published private(set) var routeFocusCoordinate: CLLocationCoordinate2D?
     @Published private(set) var currentRouteExportURL: URL?
     @Published var usesImagery = true
+    @Published var slopeShadingEnabled = false {
+        didSet { sceneRevision += 1 }
+    }
     @Published var linksRecordingToImportedRoute = true
     @Published var isRouteBuilderActive = false
     @Published private(set) var routeWaypoints: [RouteWaypoint] = []

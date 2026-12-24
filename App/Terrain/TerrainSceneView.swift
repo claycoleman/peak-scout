@@ -15,6 +15,7 @@ struct TerrainSceneView: UIViewRepresentable {
     let trackedCoordinates: [CLLocationCoordinate2D]
     let routeBuilderCoordinates: [CLLocationCoordinate2D]
     let inspection: TerrainInspection?
+    let slopeShadingEnabled: Bool
     let sceneRevision: Int
     let positionRevision: Int
     let cameraResetRevision: Int
@@ -76,6 +77,7 @@ struct TerrainSceneView: UIViewRepresentable {
             context.coordinator.rebuildContent(
                 patch: patch,
                 imagery: imagery,
+                slopeShadingEnabled: slopeShadingEnabled,
                 trails: trails,
                 peaks: peaks,
                 importedRoute: importedRoute,
@@ -324,6 +326,7 @@ struct TerrainSceneView: UIViewRepresentable {
         func rebuildContent(
             patch: TerrainPatch?,
             imagery: UIImage?,
+            slopeShadingEnabled: Bool,
             trails: [Trail],
             peaks: [Peak],
             importedRoute: ImportedRoute?,
@@ -368,15 +371,15 @@ struct TerrainSceneView: UIViewRepresentable {
             }
 
             let patchKey = "\(patch.zoom)/\(patch.tileX0)/\(patch.tileY0)/\(patch.tileCount)/\(patch.gridSize)"
-            updateTerrainNode(patch: patch, imagery: imagery, patchKey: patchKey)
+            updateTerrainNode(patch: patch, imagery: imagery, slopeShadingEnabled: slopeShadingEnabled, patchKey: patchKey)
             updateTrailsNode(patch: patch, trails: trails, selectedTrailID: selectedTrailID, patchKey: patchKey)
             updatePeaksNode(patch: patch, peaks: peaks, patchKey: patchKey)
             updateOverlayNodes(patch: patch, importedRoute: importedRoute, inspection: inspection)
             rebuildPositionNodes(patch: patch, userCoordinate: userCoordinate, routeFocusCoordinate: routeFocusCoordinate, trackedCoordinates: trackedCoordinates, routeBuilderCoordinates: routeBuilderCoordinates)
         }
 
-        private func updateTerrainNode(patch: TerrainPatch, imagery: UIImage?, patchKey: String) {
-            let key = "\(patchKey)|\(imagery == nil ? "flat" : "img")"
+        private func updateTerrainNode(patch: TerrainPatch, imagery: UIImage?, slopeShadingEnabled: Bool, patchKey: String) {
+            let key = "\(patchKey)|\(imagery == nil ? "flat" : "img")|\(slopeShadingEnabled ? "slope" : "standard")"
             guard key != renderedTerrainKey else { return }
             if let cached = Coordinator.terrainNodeCache.object(forKey: key as NSString) {
                 installNode(cached, named: "terrain", atFront: true)
@@ -387,7 +390,7 @@ struct TerrainSceneView: UIViewRepresentable {
             let generation = terrainBuildGeneration
             renderedTerrainKey = key
             Task.detached(priority: .userInitiated) { [weak self] in
-                let node = TerrainMeshBuilder.makeTerrainNode(patch: patch, imagery: imagery)
+                let node = TerrainMeshBuilder.makeTerrainNode(patch: patch, imagery: imagery, style: slopeShadingEnabled ? .slope : .standard)
                 Coordinator.terrainNodeCache.setObject(node, forKey: key as NSString)
                 DispatchQueue.main.async {
                     guard let self, generation == self.terrainBuildGeneration, self.renderedTerrainKey == key else { return }
