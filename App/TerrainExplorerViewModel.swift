@@ -113,12 +113,6 @@ final class TerrainExplorerViewModel: ObservableObject {
         do {
             let loadedPatch = try await TerrainTileLoader.shared.loadPatch(center: center, zoom: zoom, radius: radius, gridSize: gridSize)
             guard generation == loadGeneration else { return false }
-            patch = loadedPatch
-            reanalyzeRoute()
-            trails = []
-            imagery = nil
-            sceneRevision += 1
-            statusMessage = "Loading trails and imagery…"
 
             async let trailResult = OverpassService.shared.trails(
                 south: loadedPatch.south,
@@ -133,15 +127,27 @@ final class TerrainExplorerViewModel: ObservableObject {
                 zoom: loadedPatch.zoom
             )
 
+            // Wait for imagery before swapping the patch so streaming recenters
+            // don't flash untextured terrain; trails arrive when ready.
+            var loadedImagery: UIImage?
+            if usesImagery {
+                loadedImagery = try? await imageryResult
+            }
+            guard generation == loadGeneration else { return false }
+
+            patch = loadedPatch
+            reanalyzeRoute()
+            trails = []
+            imagery = loadedImagery
+            sceneRevision += 1
+            statusMessage = "Loading trails…"
+
             if let loadedTrails = try? await trailResult, generation == loadGeneration {
                 trails = loadedTrails
-            }
-            if usesImagery, let loadedImagery = try? await imageryResult, generation == loadGeneration {
-                imagery = loadedImagery
+                sceneRevision += 1
             }
 
             guard generation == loadGeneration else { return false }
-            sceneRevision += 1
             statusMessage = trails.isEmpty ? "Terrain ready — no mapped trails found here" : "Terrain ready — \(trails.count) trails loaded"
         } catch {
             guard generation == loadGeneration else { return false }
