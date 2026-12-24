@@ -10,7 +10,7 @@ enum TerrainMeshBuilder {
         var vertices = [SCNVector3]()
         var positions = [SIMD3<Float>]()
         var textureCoordinates = [CGPoint]()
-        var indices = [Int]()
+        var indices = [UInt32]()
 
         vertices.reserveCapacity(gridSize * gridSize)
         positions.reserveCapacity(gridSize * gridSize)
@@ -33,7 +33,7 @@ enum TerrainMeshBuilder {
                 let b = patch.index(row: row + 1, column: column)
                 let c = patch.index(row: row, column: column + 1)
                 let d = patch.index(row: row + 1, column: column + 1)
-                indices.append(contentsOf: [a, b, c, c, b, d])
+                indices.append(contentsOf: [UInt32(a), UInt32(b), UInt32(c), UInt32(c), UInt32(b), UInt32(d)])
             }
         }
 
@@ -87,7 +87,7 @@ enum TerrainMeshBuilder {
     static func makeTrailsNode(patch: TerrainPatch, trails: [Trail], selectedTrailID: String?) -> SCNNode {
         var vertices = [SCNVector3]()
         var colors = [SCNVector3]()
-        var indices = [Int]()
+        var indices = [UInt32]()
 
         for trail in trails {
             let selected = trail.id == selectedTrailID
@@ -129,7 +129,7 @@ enum TerrainMeshBuilder {
     static func makeImportedRouteNode(patch: TerrainPatch, route: ImportedRoute) -> SCNNode {
         var vertices = [SCNVector3]()
         var colors = [SCNVector3]()
-        var indices = [Int]()
+        var indices = [UInt32]()
 
         for segment in route.segments {
             let positions = segment.compactMap { patch.scenePosition(for: $0.coordinate) }
@@ -174,7 +174,7 @@ enum TerrainMeshBuilder {
     static func makeTrackedRouteNode(patch: TerrainPatch, coordinates: [CLLocationCoordinate2D]) -> SCNNode {
         var vertices = [SCNVector3]()
         var colors = [SCNVector3]()
-        var indices = [Int]()
+        var indices = [UInt32]()
         let positions = coordinates.compactMap { patch.scenePosition(for: $0) }
         appendRibbon(
             points: positions,
@@ -201,7 +201,7 @@ enum TerrainMeshBuilder {
     static func makeRouteRibbon(coordinates: [CLLocationCoordinate2D], patch: TerrainPatch, color: UIColor, width: Float = 0.18) -> SCNNode? {
         var vertices = [SCNVector3]()
         var colors = [SCNVector3]()
-        var indices = [Int]()
+        var indices = [UInt32]()
         let positions = coordinates.compactMap { patch.scenePosition(for: $0) }
         guard positions.count > 1 else { return nil }
 
@@ -280,10 +280,10 @@ enum TerrainMeshBuilder {
         heightOffset: Float,
         vertices: inout [SCNVector3],
         colors: inout [SCNVector3],
-        indices: inout [Int]
+        indices: inout [UInt32]
     ) {
         guard points.count > 1 else { return }
-        let baseIndex = vertices.count
+        let baseIndex = UInt32(vertices.count)
         let colorVector = SCNVector3(color.x, color.y, color.z)
 
         for index in 0..<points.count {
@@ -307,7 +307,7 @@ enum TerrainMeshBuilder {
         }
 
         for index in 0..<(points.count - 1) {
-            let a = baseIndex + index * 2
+            let a = baseIndex + UInt32(index * 2)
             let b = a + 1
             let c = a + 2
             let d = a + 3
@@ -317,11 +317,12 @@ enum TerrainMeshBuilder {
 
     private static func makeColorSource(colors: [SCNVector3]) -> SCNGeometrySource {
         var components = [Float]()
-        components.reserveCapacity(colors.count * 3)
+        components.reserveCapacity(colors.count * 4)
         for color in colors {
             components.append(Float(color.x))
             components.append(Float(color.y))
             components.append(Float(color.z))
+            components.append(1)
         }
         let data = components.withUnsafeBytes { Data($0) }
         return SCNGeometrySource(
@@ -329,10 +330,10 @@ enum TerrainMeshBuilder {
             semantic: .color,
             vectorCount: colors.count,
             usesFloatComponents: true,
-            componentsPerVector: 3,
+            componentsPerVector: 4,
             bytesPerComponent: MemoryLayout<Float>.size,
             dataOffset: 0,
-            dataStride: MemoryLayout<Float>.size * 3
+            dataStride: MemoryLayout<Float>.size * 4
         )
     }
 
