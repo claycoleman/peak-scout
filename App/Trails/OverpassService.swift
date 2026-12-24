@@ -46,7 +46,7 @@ actor OverpassService {
         out geom;
         """
 
-        guard let url = URL(string: "https://overpass-api.de/api/interpreter") else {
+        guard let url = URL(string: "https://overpass.nextgis.com/api/interpreter") else {
             throw TrailDataError.invalidResponse
         }
 

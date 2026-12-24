@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var viewModel = TerrainExplorerViewModel()
-    @State private var sheetCollapsed = false
+    @State private var sheetCollapsed = true
     @State private var showRouteImporter = false
 
     var body: some View {
