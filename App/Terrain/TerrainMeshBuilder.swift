@@ -179,7 +179,7 @@ enum TerrainMeshBuilder {
             let right = coreRect.maxX
             let top = coreRect.minY
             let bottom = coreRect.maxY
-            let fadeInset = max(80, imagery.size.width * 0.18)
+            let fadeInset = max(80, imagery.size.width * 0.28)
             overlayGradient(
                 in: CGRect(x: 0, y: 0, width: left + fadeInset, height: canvasSize.height),
                 start: CGPoint(x: left + fadeInset, y: 0),
@@ -222,12 +222,8 @@ enum TerrainMeshBuilder {
             let alphaY = min(1, y / fadeHeight, Double(height - 1 - row) / fadeHeight)
             for column in 0..<width {
                 let x = Double(column)
-                var noise = UInt32(bitPattern: Int32(row &* 2_689 &+ column &* 1_977 &+ (row ^ column) &* 613))
-                noise = noise &* 1_664_525 &+ 1_013_904_223
-                noise ^= noise >> 16
-                let dither = (Double(noise % 1_000) / 1_000.0 - 0.5) * 0.9
                 let alphaX = min(1, x / fadeWidth, Double(width - 1 - column) / fadeWidth)
-                let alpha = UInt8(max(0, min(1, min(alphaX, alphaY) + dither * (1 - min(alphaX, alphaY)))) * 255)
+                let alpha = UInt8(max(0, min(alphaX, alphaY)) * 255)
                 let offset = (row * width + column) * 4
                 pixels[offset] = alpha
                 pixels[offset + 1] = alpha
