@@ -120,6 +120,9 @@ final class TerrainExplorerViewModel: ObservableObject {
 
     @discardableResult
     func load(center: CLLocationCoordinate2D, name: String, zoom: Int = 13, radius: Int = 2, gridSize: Int = 225, preserveImportedRoute: Bool = false, quiet: Bool = false) async -> Bool {
+        if !quiet {
+            queuedRecenter = nil
+        }
         loadGeneration += 1
         let generation = loadGeneration
         isLoading = true
