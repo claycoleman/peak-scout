@@ -10,7 +10,7 @@ enum TerrainStyle {
 }
 
 enum TerrainMeshBuilder {
-    private static let marginExtent = 1.0
+    private static let marginExtent = 0.5
     private static let textureMarginExtent = 0.25
     private static let atmosphericTextureCache: NSCache<UIImage, UIImage> = {
         let cache = NSCache<UIImage, UIImage>()
@@ -137,17 +137,7 @@ enum TerrainMeshBuilder {
 
 
     private static func meshPosition(for patch: TerrainPatch, uv: SIMD2<Double>) -> SIMD3<Float> {
-        var position = patch.scenePosition(forNormalizedUV: uv)
-        let outsideU = max(0, -uv.x, uv.x - 1)
-        let outsideV = max(0, -uv.y, uv.y - 1)
-        let outside = max(outsideU, outsideV)
-        guard outside > 0 else { return position }
-
-        let linearAmount = min(1, outside / 0.42)
-        let smoothAmount = linearAmount * linearAmount * (3 - linearAmount * 2)
-        let reliefWorld = Double(patch.reliefMeters) * patch.metersToWorldUnits * patch.verticalExaggeration
-        position.y -= Float(reliefWorld * 0.35 * smoothAmount)
-        return position
+        patch.scenePosition(forNormalizedUV: uv)
     }
 
     private static func atmosphericTexture(for imagery: UIImage) -> UIImage {
@@ -224,8 +214,8 @@ enum TerrainMeshBuilder {
         let width = 512
         let height = 512
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
-        let fadeWidth = Double(width) * 0.44
-        let fadeHeight = Double(height) * 0.44
+        let fadeWidth = Double(width) * 0.16
+        let fadeHeight = Double(height) * 0.16
 
         for row in 0..<height {
             let y = Double(row)
