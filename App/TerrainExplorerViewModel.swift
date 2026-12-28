@@ -75,6 +75,7 @@ final class TerrainExplorerViewModel: ObservableObject {
     private var searchGeneration = 0
     private var prefetchedTerrainKeys = Set<String>()
     private var terrainRecenterInFlight = false
+    private var queuedRecenter: (coordinate: CLLocationCoordinate2D, zoom: Int?)?
 
     init() {
         savedRoutes = routeStore.loadRoutes()
@@ -408,7 +409,11 @@ final class TerrainExplorerViewModel: ObservableObject {
     }
 
     func recenterTerrain(at coordinate: CLLocationCoordinate2D) {
-        guard let patch, !isLoading, !terrainRecenterInFlight else { return }
+        guard let patch else { return }
+        guard !terrainRecenterInFlight else {
+            queuedRecenter = (coordinate, nil)
+            return
+        }
         terrainRecenterInFlight = true
         Task {
             await load(
@@ -421,11 +426,16 @@ final class TerrainExplorerViewModel: ObservableObject {
                 quiet: true
             )
             terrainRecenterInFlight = false
+            drainQueuedRecenter()
         }
     }
 
     func recenterTerrainWithZoom(at coordinate: CLLocationCoordinate2D, zoom: Int) {
-        guard let patch, !isLoading, !terrainRecenterInFlight else { return }
+        guard let patch else { return }
+        guard !terrainRecenterInFlight else {
+            queuedRecenter = (coordinate, zoom)
+            return
+        }
         guard zoom != patch.zoom else { return }
         terrainRecenterInFlight = true
         let radius = (patch.tileCount - 1) / 2
@@ -441,6 +451,17 @@ final class TerrainExplorerViewModel: ObservableObject {
                 quiet: true
             )
             terrainRecenterInFlight = false
+            drainQueuedRecenter()
+        }
+    }
+
+    private func drainQueuedRecenter() {
+        guard let queued = queuedRecenter else { return }
+        queuedRecenter = nil
+        if let zoom = queued.zoom {
+            recenterTerrainWithZoom(at: queued.coordinate, zoom: zoom)
+        } else {
+            recenterTerrain(at: queued.coordinate)
         }
     }
 

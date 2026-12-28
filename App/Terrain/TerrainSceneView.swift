@@ -237,7 +237,7 @@ struct TerrainSceneView: UIViewRepresentable {
 
             cameraTarget.x += Float((-rightX * dx) + (forwardX * dy))
             cameraTarget.z += Float((-rightZ * dx) + (forwardZ * dy))
-            let panLimit: Float = 35
+            let panLimit: Float = 44
             cameraTarget.x = min(panLimit, max(-panLimit, cameraTarget.x))
             cameraTarget.z = min(panLimit, max(-panLimit, cameraTarget.z))
             applyCamera()
@@ -395,7 +395,7 @@ struct TerrainSceneView: UIViewRepresentable {
         private func updateTerrainNode(patch: TerrainPatch, imagery: UIImage?, slopeShadingEnabled: Bool, patchKey: String) {
             let key = "\(patchKey)|\(imagery == nil ? "flat" : "img")|\(slopeShadingEnabled ? "slope" : "standard")"
             guard key != renderedTerrainKey else { return }
-            if let cached = Coordinator.terrainNodeCache.object(forKey: key as NSString) {
+            if let cached = terrainNodeCache.object(forKey: key as NSString) {
                 installNode(cached, named: "terrain", atFront: true)
                 renderedTerrainKey = key
                 return
@@ -405,7 +405,7 @@ struct TerrainSceneView: UIViewRepresentable {
             renderedTerrainKey = key
             Task.detached(priority: .userInitiated) { [weak self] in
                 let node = TerrainMeshBuilder.makeTerrainNode(patch: patch, imagery: imagery, style: slopeShadingEnabled ? .slope : .standard)
-                Coordinator.terrainNodeCache.setObject(node, forKey: key as NSString)
+                terrainNodeCache.setObject(node, forKey: key as NSString)
                 DispatchQueue.main.async {
                     guard let self, generation == self.terrainBuildGeneration, self.renderedTerrainKey == key else { return }
                     self.installNode(node, named: "terrain", atFront: true)
@@ -416,7 +416,7 @@ struct TerrainSceneView: UIViewRepresentable {
         private func updateTrailsNode(patch: TerrainPatch, trails: [Trail], selectedTrailID: String?, patchKey: String) {
             let key = "\(patchKey)|\(trails.count)|\(trails.first?.id ?? "-")|\(trails.last?.id ?? "-")|\(selectedTrailID ?? "-")"
             guard key != renderedTrailsKey else { return }
-            if let cached = Coordinator.trailsNodeCache.object(forKey: key as NSString) {
+            if let cached = trailsNodeCache.object(forKey: key as NSString) {
                 installNode(cached, named: "trails", atFront: false)
                 renderedTrailsKey = key
                 return
@@ -426,7 +426,7 @@ struct TerrainSceneView: UIViewRepresentable {
             renderedTrailsKey = key
             Task.detached(priority: .userInitiated) { [weak self] in
                 let node = TerrainMeshBuilder.makeTrailsNode(patch: patch, trails: trails, selectedTrailID: selectedTrailID)
-                Coordinator.trailsNodeCache.setObject(node, forKey: key as NSString)
+                trailsNodeCache.setObject(node, forKey: key as NSString)
                 DispatchQueue.main.async {
                     guard let self, generation == self.trailsBuildGeneration, self.renderedTrailsKey == key else { return }
                     self.installNode(node, named: "trails", atFront: false)
@@ -437,7 +437,7 @@ struct TerrainSceneView: UIViewRepresentable {
         private func updatePeaksNode(patch: TerrainPatch, peaks: [Peak], patchKey: String) {
             let key = "\(patchKey)|\(peaks.count)|\(peaks.first?.id ?? "-")"
             guard key != renderedPeaksKey else { return }
-            if let cached = Coordinator.peaksNodeCache.object(forKey: key as NSString) {
+            if let cached = peaksNodeCache.object(forKey: key as NSString) {
                 installNode(cached, named: "peaks", atFront: false)
                 renderedPeaksKey = key
                 return
@@ -447,7 +447,7 @@ struct TerrainSceneView: UIViewRepresentable {
             renderedPeaksKey = key
             Task.detached(priority: .userInitiated) { [weak self] in
                 let node = TerrainMeshBuilder.makePeaksNode(patch: patch, peaks: peaks)
-                Coordinator.peaksNodeCache.setObject(node, forKey: key as NSString)
+                peaksNodeCache.setObject(node, forKey: key as NSString)
                 DispatchQueue.main.async {
                     guard let self, generation == self.peaksBuildGeneration, self.renderedPeaksKey == key else { return }
                     self.installNode(node, named: "peaks", atFront: false)
@@ -557,26 +557,26 @@ struct TerrainSceneView: UIViewRepresentable {
         private var trailsBuildGeneration = 0
         private var peaksBuildGeneration = 0
 
-        private static let terrainNodeCache: NSCache<NSString, SCNNode> = {
-            let cache = NSCache<NSString, SCNNode>()
-            cache.countLimit = 4
-            return cache
-        }()
-
-        private static let trailsNodeCache: NSCache<NSString, SCNNode> = {
-            let cache = NSCache<NSString, SCNNode>()
-            cache.countLimit = 8
-            return cache
-        }()
-
-        private static let peaksNodeCache: NSCache<NSString, SCNNode> = {
-            let cache = NSCache<NSString, SCNNode>()
-            cache.countLimit = 8
-            return cache
-        }()
-
     }
 }
+
+private let terrainNodeCache: NSCache<NSString, SCNNode> = {
+    let cache = NSCache<NSString, SCNNode>()
+    cache.countLimit = 4
+    return cache
+}()
+
+private let trailsNodeCache: NSCache<NSString, SCNNode> = {
+    let cache = NSCache<NSString, SCNNode>()
+    cache.countLimit = 8
+    return cache
+}()
+
+private let peaksNodeCache: NSCache<NSString, SCNNode> = {
+    let cache = NSCache<NSString, SCNNode>()
+    cache.countLimit = 8
+    return cache
+}()
 
 private enum AtmosphereTexture {
     static let sky: UIImage = {
