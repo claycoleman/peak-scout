@@ -228,21 +228,30 @@ actor TerrainImageryLoader {
         }
 
         var images: [Int: UIImage] = [:]
-        try await withThrowingTaskGroup(of: (Int, UIImage).self) { group in
+        await withTaskGroup(of: (Int, UIImage?).self) { group in
             for row in 0..<tileCount {
                 for column in 0..<tileCount {
                     let x = tileX0 + column
                     let y = tileY0 + row
                     let index = row * tileCount + column
                     group.addTask {
-                        let image = try await self.imageTile(zoom: zoom, x: x, y: y)
-                        return (index, image)
+                        if let image = try? await self.imageTile(zoom: zoom, x: x, y: y) {
+                            return (index, image)
+                        }
+                        try? await Task.sleep(nanoseconds: 800_000_000)
+                        return (index, try? await self.imageTile(zoom: zoom, x: x, y: y))
                     }
                 }
             }
-            for try await (index, image) in group {
-                images[index] = image
+            for await (index, image) in group {
+                if let image {
+                    images[index] = image
+                }
             }
+        }
+
+        if images.isEmpty {
+            throw TerrainDataError.invalidResponse
         }
 
         let tileSide = Int(GeoMath.tileSize)
@@ -268,10 +277,12 @@ actor TerrainImageryLoader {
             }
         }
 
-        if cache.count > 12 {
-            cache.removeAll(keepingCapacity: true)
+        if images.count == tileCount * tileCount {
+            if cache.count > 12 {
+                cache.removeAll(keepingCapacity: true)
+            }
+            cache[key] = texture
         }
-        cache[key] = texture
         return texture
     }
 

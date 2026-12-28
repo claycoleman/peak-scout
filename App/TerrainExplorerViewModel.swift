@@ -172,6 +172,10 @@ final class TerrainExplorerViewModel: ObservableObject {
                 statusMessage = "Loading trails…"
             }
 
+            if usesImagery, loadedImagery == nil {
+                retryImageryLoad(for: loadedPatch)
+            }
+
             if let overpassResult = try? await trailResult, generation == loadGeneration {
                 trails = overpassResult.trails
                 peaks = overpassResult.peaks
@@ -179,9 +183,7 @@ final class TerrainExplorerViewModel: ObservableObject {
             }
 
             guard generation == loadGeneration else { return false }
-            if !quiet {
-                statusMessage = trails.isEmpty ? "Terrain ready — no mapped trails found here" : "Terrain ready — \(trails.count) trails loaded"
-            }
+            statusMessage = trails.isEmpty ? "Terrain ready — no mapped trails found here" : "Terrain ready — \(trails.count) trails loaded"
             rememberLocation(center: center, name: name, zoom: zoom)
         } catch {
             guard generation == loadGeneration else { return false }
@@ -710,6 +712,26 @@ final class TerrainExplorerViewModel: ObservableObject {
         offlineDownloadProgress = nil
         hasOfflineData = false
         statusMessage = "Offline tile data cleared"
+    }
+
+    private func retryImageryLoad(for targetPatch: TerrainPatch) {
+        Task {
+            for attempt in 1...3 {
+                try? await Task.sleep(nanoseconds: UInt64(1_500_000_000 * attempt))
+                guard patch?.id == targetPatch.id, usesImagery, imagery == nil else { return }
+                if let retry = try? await TerrainImageryLoader.shared.texture(
+                    tileX0: targetPatch.tileX0,
+                    tileY0: targetPatch.tileY0,
+                    tileCount: targetPatch.tileCount,
+                    zoom: targetPatch.zoom
+                ) {
+                    guard patch?.id == targetPatch.id else { return }
+                    imagery = retry
+                    sceneRevision += 1
+                    return
+                }
+            }
+        }
     }
 
     func resetCamera() {
