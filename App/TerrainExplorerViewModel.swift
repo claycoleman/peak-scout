@@ -240,6 +240,9 @@ final class TerrainExplorerViewModel: ObservableObject {
         currentRouteExportURL = nil
         profileFocusDistanceMeters = 0
         sceneRevision += 1
+        if patch != nil {
+            statusMessage = trails.isEmpty ? "Terrain ready — no mapped trails found here" : "Terrain ready — \(trails.count) trails loaded"
+        }
     }
 
     func saveCurrentRoute() {
@@ -640,6 +643,11 @@ final class TerrainExplorerViewModel: ObservableObject {
             ImportedRoute(name: trail.name, sourceFilename: "OpenStreetMap", segments: segments),
             status: "Analyzing \(trail.name)"
         )
+        if let profile = routeProfile {
+            let miles = profile.totalDistanceMeters / 1_609.344
+            let gainFeet = profile.ascentMeters * 3.28084
+            statusMessage = String(format: "%@ — %.1f mi · %.0f ft gain", trail.name, miles, gainFeet)
+        }
     }
 
     func downloadCurrentArea() {
